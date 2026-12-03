@@ -30,8 +30,9 @@ extern uint32_t splice_site_error;      // maximum allowed error at splice sites
 extern float min_read_coverage;         // minimum read coverage per bundle bp for a multi-exon transcript
 extern float min_single_exon_coverage;  // minimum read coverage per bundle bp for a single-exon transcript
 extern float isoform_fraction;           // minimum coverage of a prediction as a fraction of the best one of its gene
-extern bool smartseq3;                   // --sq3: read 1 with a UMI starts at the 5' end of its molecule
-extern bool require_umi_starts;          // --sq3 rule, off with --keep-paths-without-umi-starts
+extern bool smartseq3;                   // UMI mode: read 1 with a UMI starts at the 5' end of its molecule
+extern bool require_umi_starts;          // UMI-mode rule, off with --keep-paths-without-umi-starts
+extern bool umi_start_piles_everywhere;  // platform rule (choose_platform in read_input.cpp)
 extern bool require_junction_evidence;   // off with --keep-weak-junction-paths
 
 namespace ribbon {
@@ -57,29 +58,29 @@ namespace ribbon {
   const double single_exon_min_fold = 50;
   const int32_t single_exon_background_gap = 200;
   const int32_t single_exon_background_reach = 2000;
-  // With --sq3 it also needs min_single_exon_umi_starts UMI molecules whose
-  // read 1 starts within single_exon_start_window bp of its 5' end; with
-  // --tso-filter, molecules marked as TSO strand invasion do not count
+  // In UMI mode it also needs min_single_exon_umi_starts UMI molecules whose
+  // read 1 starts within single_exon_start_window bp of its 5' end; with the
+  // invasion check (platform sq3), molecules marked as TSO strand invasion do not count
   // (ribbon_data/benchmark/umi/tss/README.md, lead 3).
   const float min_single_exon_umi_starts = 3;
   const int32_t single_exon_start_window = 25;
 
-  // With --sq3 a novel multi-exon prediction needs min_umi_start_molecules
+  // In UMI mode a novel multi-exon prediction needs min_umi_start_molecules
   // UMI molecules whose read 1 starts within umi_start_window bp of its 5'
   // end (see drop_predictions_without_umi_starts).
   const float min_umi_start_molecules = 1;
   const int32_t umi_start_window = 100;
 
-  // With --sq3, on the mitochondrial chromosome (and on every chromosome with
-  // --tso-filter), a transcript starts where at least start_peak_min_molecules
+  // In UMI mode, on the mitochondrial chromosome (and on every chromosome with
+  // umi_start_piles_everywhere), a transcript starts where at least start_peak_min_molecules
   // UMI molecules start within
   // start_peak_merge_len bp, coverage over start_peak_window bp after the pile
   // is at least start_peak_min_step times the coverage before it, and the pile
   // is at least start_peak_min_share of that coverage after (a new population
   // of molecules, not a few starts inside a transcript, such as TSO strand
   // invasion). On real chrMT this finds 13 of the 15 mRNA / rRNA starts;
-  // genome-wide it costs about 0.35 precision points without --tso-filter and
-  // almost nothing with it (ribbon_data/benchmark/missed_isoforms/README.md);
+  // genome-wide on Smart-seq3 it costs about 0.35 precision points without the
+  // invasion check and almost nothing with it (ribbon_data/benchmark/missed_isoforms/README.md);
   // see find_start_peaks.
   const double start_peak_min_molecules = 10;
   const int32_t start_peak_merge_len = 5;
@@ -92,7 +93,7 @@ namespace ribbon {
   // drop_paths_with_weak_junctions).
   const int32_t min_junction_evidence = 2;
 
-  // The 5' ends of the reads that are read 1 with a UMI (--sq3), on one
+  // The 5' ends of the reads that are read 1 with a UMI (UMI mode), on one
   // strand, sorted, with their weights (reads or molecules).
   struct ReadStarts {
     std::vector<std::pair<int32_t, float>> by_position;
@@ -110,7 +111,7 @@ namespace ribbon {
   };
 
   // The start positions of all reads of a bundle, sorted, with their cell and
-  // weight (read_count: with --sq3 the reads of a UMI molecule weigh 1 in
+  // weight (read_count: in UMI mode the reads of a UMI molecule weigh 1 in
   // total), and each cell's total weight in the bundle (its depth).
   struct CellReadStarts {
     struct Start {
@@ -800,8 +801,8 @@ namespace ribbon {
     }
   }
 
-  // True if the genome right upstream of a UMI read's 5' end (with
-  // --tso-filter) shows TSO strand invasion: GGG within the 4 bases before it
+  // True if the genome right upstream of a UMI read's 5' end (with the
+  // invasion check, platform sq3 with a genome) shows TSO strand invasion: GGG within the 4 bases before it
   // on the transcript's strand. The Smart-seq3 TSO ends in GGG; where it
   // anneals inside a cDNA instead of at the RNA's 5' end, the genome there
   // matches it (Tang et al. 2013; Hagemann-Jensen et al. 2022).
@@ -822,7 +823,7 @@ namespace ribbon {
     return false;
   }
 
-  // The 5' ends of the bundle's UMI read 1s (--sq3), per strand. Weighted by
+  // The 5' ends of the bundle's UMI read 1s (UMI mode), per strand. Weighted by
   // read count, or with by_molecule by molecule: each (cell, UMI) counts once
   // per 5' end, 1 / nh for a multi-mapped one. The strand is the one the UMI
   // gave the read (umi_strand). With skip_invasion, molecules marked as TSO
@@ -934,7 +935,7 @@ namespace ribbon {
 
   // Drops the single-exon predictions that do not look like transcripts of
   // their own: those seen in no more cells than the reads around them explain
-  // and, with --sq3, those with too few UMI molecules starting at their 5'
+  // and, in UMI mode, those with too few UMI molecules starting at their 5'
   // end. Single exons with a guide are tested too: many annotated single exons
   // are pseudogenes or retained introns (ribbon_data/benchmark/guides). On the
   // real data most dropped ones are unspliced pre-mRNA inside introns
@@ -946,7 +947,7 @@ namespace ribbon {
       if (p->flag && count_of(p->exons) == 1) any = true;
     if (!any) return;
 
-    // With --sq3: the 5' ends of the UMI read 1s of each strand
+    // In UMI mode: the 5' ends of the UMI read 1s of each strand
     PerStrand<ReadStarts> umi_starts;
     if (smartseq3) umi_starts = collect_umi_starts(bundle, true, true);
 
@@ -975,7 +976,7 @@ namespace ribbon {
     }
   }
 
-  // With --sq3, drops the novel multi-exon predictions with too few UMI
+  // In UMI mode, drops the novel multi-exon predictions with too few UMI
   // molecules starting at their 5' end (min_umi_start_molecules). On the real
   // data most of them are fragments that start inside a later exon or far from
   // any annotated start (ribbon_data/benchmark/umi/tss/README.md).
@@ -1002,7 +1003,7 @@ namespace ribbon {
   // Drops the novel multi-exon predictions with a junction that has fewer
   // than min_junction_evidence distinct pieces of evidence over all cells: a
   // distinct read alignment (cell, start, end; identical copies are already
-  // one read), and with --sq3 a UMI molecule (cell, UMI, strand) instead of
+  // one read), and in UMI mode a UMI molecule (cell, UMI, strand) instead of
   // its reads. Most junctions seen once are noise on the real data
   // (ribbon_data/benchmark/umi/README.md, lead 4). Reference ones are kept.
   void drop_paths_with_weak_junctions(BundleData *bundle) {
@@ -1046,7 +1047,7 @@ namespace ribbon {
     }
   }
 
-  // A UMI molecule of the bundle (--sq3): its cell, the strand its UMI gives,
+  // A UMI molecule of the bundle (UMI mode): its cell, the strand its UMI gives,
   // the 5' end of its read 1, its weight (1 / nh) and its reads (read 1, read
   // 2 and the PCR copies).
   struct UmiMolecule {
@@ -1285,12 +1286,12 @@ namespace ribbon {
     return prediction.cell_cov[cell];
   }
 
-  // With --sq3, counts for each kept prediction and cell the UMI molecules
+  // In UMI mode, counts for each kept prediction and cell the UMI molecules
   // whose 5' end lies in its StartWindow and whose reads all fit its exons
   // (cell_molecules). A molecule that fits several predictions of its cell is
   // split in proportion to their coverage in that cell; one that fits none is
-  // not counted. With --tso-filter, molecules marked as TSO strand invasion
-  // are not counted.
+  // not counted. With the invasion check (platform sq3), molecules marked as
+  // TSO strand invasion are not counted.
   void count_molecules_of_predictions(BundleData *bundle) {
     if (!smartseq3) return;
     PredictionList& predictions = bundle->predictions;
@@ -1446,10 +1447,10 @@ namespace ribbon {
     drop_weak_predictions(predictions);
     drop_weak_isoforms(predictions);
 
-    // Single exons need coverage of their own (and 5' reads with --sq3).
+    // Single exons need coverage of their own (and 5' reads in UMI mode).
     drop_unsupported_single_exons(bundle);
 
-    // With --sq3, novel spliced transcripts need UMI molecules at their 5' end.
+    // In UMI mode, novel spliced transcripts need UMI molecules at their 5' end.
     drop_predictions_without_umi_starts(bundle);
 
     // Novel spliced transcripts need distinct evidence for each junction.
@@ -1461,12 +1462,13 @@ namespace ribbon {
     // With --quant, shared coverage re-split between each cell's transcripts.
     resplit_quant_coverage(bundle);
 
-    // With --sq3, the UMI molecules of each kept transcript and cell.
+    // In UMI mode, the UMI molecules of each kept transcript and cell.
     count_molecules_of_predictions(bundle);
   }
 
-  // With --sq3, on the mitochondrial chromosome, and on every chromosome with
-  // --tso-filter (bundle->tso_gseq; without it strand invasion piles pass):
+  // In UMI mode, on the mitochondrial chromosome, and on every chromosome
+  // with umi_start_piles_everywhere (platform sq3x, or sq3 with the invasion
+  // check; without it strand invasion piles would pass):
   // fills bundle->start_peaks with the positions where a transcript starts by
   // its 5' UMI molecules (see start_peak_min_molecules). Mitochondrial mRNAs
   // are cut out of one long precursor, so coverage alone rarely separates them.
@@ -1474,7 +1476,7 @@ namespace ribbon {
   // coverage trim.
   void find_start_peaks(BundleData *bundle) {
     if (!smartseq3
-        || (!is_mitochondrial(bundle->ref_seq) && !bundle->tso_gseq))
+        || (!is_mitochondrial(bundle->ref_seq) && !umi_start_piles_everywhere))
       return;
     PerStrand<ReadStarts> umi_starts = collect_umi_starts(bundle, true, true);
 

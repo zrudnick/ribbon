@@ -63,7 +63,8 @@ main_srcs = files('src/ribbon.cpp', 'src/options.cpp', 'src/read_input.cpp',
   'src/pre_graphs.cpp', 'src/graph_pruning.cpp', 'src/splice_graph.cpp',
   'src/low_coverage.cpp', 'src/path_flow.cpp',
   'src/path_extender.cpp', 'src/flow.cpp', 'src/transfrag.cpp', 'src/guides.cpp',
-  'src/out.cpp', 'src/predictions.cpp', 'src/threads.cpp', 'src/utils.cpp')
+  'src/out.cpp', 'src/predictions.cpp', 'src/threads.cpp', 'src/utils.cpp',
+  'src/messages.cpp')
 
 # Optional sanitizers
 if get_option('memcheck')

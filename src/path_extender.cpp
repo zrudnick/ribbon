@@ -147,10 +147,9 @@ namespace ribbon {
 
   void PathExtender::report_missing_edge(int32_t toward, int32_t source_code,
                                          int32_t sink_code) {
-    fprintf(stderr, "%d Found parent-child %d-%d not linked by edge\n",
-            toward_source ? source_code : sink_code,
-            toward_source ? toward : i, toward_source ? i : toward);
-    exit(1);
+    fatal_error("internal: %d parent-child %d-%d not linked by an edge",
+                toward_source ? source_code : sink_code,
+                toward_source ? toward : i, toward_source ? i : toward);
   }
 
   // Sets or clears the bits of a node and of its edge to i in the path

@@ -14,6 +14,7 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -34,13 +35,22 @@ FILE *f_out = NULL;
 
 bool guided = false;
 bool trim_by_coverage = true;
-// --sq3: SmartSeq3 data, where read 1 with a UMI has the orientation of the
-// transcript
+// --platform (see choose_platform in read_input.cpp): auto, none, sq3 or sq3x
+std::string platform = "auto";
+// UMI mode (platform sq3 or sq3x): read 1 with a UMI starts at the 5' end of
+// its molecule and has the orientation of the transcript
 bool smartseq3 = false;
-// With --sq3, the copies of a UMI molecule and identical internal pairs count
+// Platform sq3 with --genome: UMI molecules that look like TSO strand invasion
+// do not count as transcript starts (is_tso_strand_invasion in predictions.cpp)
+bool tso_invasion_check = false;
+// Piles of UMI molecule starts can start transcripts on every chromosome, not
+// only the mitochondrial one (find_start_peaks in predictions.cpp): sq3x, and
+// sq3 with the invasion check (without it, invasion piles would pass)
+bool umi_start_piles_everywhere = false;
+// In UMI mode, the copies of a UMI molecule and identical internal pairs count
 // once (weight_reads_by_molecule in core.cpp); --keep-pcr-copies: off
 bool dedup_pcr_copies = true;
-// With --sq3, a novel multi-exon transcript needs UMI molecules starting at
+// In UMI mode, a novel multi-exon transcript needs UMI molecules starting at
 // its 5' end (drop_predictions_without_umi_starts in predictions.cpp);
 // --keep-paths-without-umi-starts: off
 bool require_umi_starts = true;
@@ -135,10 +145,10 @@ std::unordered_set<std::string> excluded_seqs;
 
 int32_t n_threads = 1;
 std::unique_ptr<GFastaDb> g_fasta;
-// --tso-filter: the genome used only to recognize TSO strand invasion (see
-// is_tso_strand_invasion in predictions.cpp), apart from -S so that it does
-// not turn on the splice-motif checks
-std::unique_ptr<GFastaDb> g_tso_fasta;
+// --genome: the genome used to choose the platform and to recognize TSO strand
+// invasion (choose_platform, is_tso_strand_invasion), apart from -S so that it
+// does not turn on the splice-motif checks
+std::unique_ptr<GFastaDb> g_genome_fasta;
 std::string guide_gff; // -G option
 std::string out_fname;
 std::string out_dir;
@@ -261,6 +271,38 @@ namespace ribbon {
     }
   }
 
+  // Sequences with few alignments (contigs) are not reported one by one.
+  static const int32_t min_alignments_to_report = 10000;
+  static int32_t small_chromosomes = 0;
+  static int64_t small_chromosome_alignments = 0;
+  static int64_t total_alignments_read = 0; // for the closing input line
+
+  // A progress line when all alignments of a chromosome have been read (its
+  // last bundles are still being assembled).
+  void report_chromosome_read(const std::string& name, int32_t ref_id,
+                              const std::vector<int32_t>& aln_counts) {
+    if (name.empty() || ref_id < 0 || ref_id >= count_of(aln_counts)) return;
+    int32_t n = aln_counts[ref_id];
+    if (n == 0) return;
+    total_alignments_read += n;
+    if (n < min_alignments_to_report) {
+      small_chromosomes++;
+      small_chromosome_alignments += n;
+      return;
+    }
+    if (!QUIET || RIBBON_DEBUG)
+      LOG_INFO(logger, "  {}: {} alignments read ({})", name, with_commas(n),
+               elapsed_text());
+  }
+
+  // The sequences under min_alignments_to_report, in one line.
+  void report_small_chromosomes() {
+    if (small_chromosomes && (!QUIET || RIBBON_DEBUG))
+      LOG_INFO(logger, "  {} other sequences: {} alignments read ({})",
+               small_chromosomes, with_commas(small_chromosome_alignments),
+               elapsed_text());
+  }
+
   // Groups the alignments of all input files (read in genomic order) into
   // bundles, with their guides if guided, and queues each finished bundle for
   // the workers. Returns false on an input error (unsorted input, missing
@@ -272,9 +314,6 @@ namespace ribbon {
                      bool &no_ref_used) {
     // State of the loop: alignment counts per chromosome, the guides of the
     // current chromosome and the position of the current bundle.
-    const char *ERR_BAM_SORT
-        = "\nError: the input alignment file is not sorted!\n";
-
     // Keep track of the number of read alignments per chromosome [ref_id]
     std::vector<int32_t> aln_counts;
     // The read_name:pos:hit_index => reads index
@@ -308,6 +347,7 @@ namespace ribbon {
       if ((brec = io->next()) != NULL) {
         if (brec->isUnmapped()) continue;
         if (brec->start < 1 || brec->mapped_len < 10) {
+          skipped_input.invalid_mappings++;
           if (RIBBON_DEBUG)
             LOG_WARNING(logger,
                         "invalid mapping found for read {} (position={}, "
@@ -327,7 +367,9 @@ namespace ribbon {
           skip_gseq = excluded_seqs.count(ref_name) > 0;
           ref_id = gseq_names->gseqs.addName(ref_name);
           if (guided) {
-            if (ref_id >= n_ref_guides) {
+            if (ref_id >= n_ref_guides || ref_guides[ref_id].rnas.Count() == 0) {
+              if (!skip_gseq)
+                skipped_input.chromosomes_without_guides.push_back(ref_name);
               if (RIBBON_DEBUG)
                 LOG_WARNING(logger,
                             "no reference transcripts found for genomic "
@@ -339,19 +381,18 @@ namespace ribbon {
           if (count_of(aln_counts) <= ref_id) {
             aln_counts.resize(ref_id + 1);
           } else if (aln_counts[ref_id] > 0) {
-            fprintf(stderr, "%s\nAlignments (%d) already found for %s !\n",
-                    ERR_BAM_SORT, aln_counts[ref_id], ref_name);
+            log_error("the input is not sorted: %d alignments on %s were "
+                      "found before others (sort it with samtools sort)",
+                      aln_counts[ref_id], ref_name);
             input_error = true;
             break;
           }
           prev_pos = 0;
         }
         if (pos < prev_pos) {
-          fprintf(stderr,
-                  "%s\nread %s (start %d) found at position %d on %s when "
-                  "prev_pos=%d\n",
-                  ERR_BAM_SORT, brec->name(), brec->start, pos, ref_name,
-                  prev_pos);
+          log_error("the input is not sorted: read %s at %s:%d comes after "
+                    "position %d (sort it with samtools sort)",
+                    brec->name(), ref_name, pos, prev_pos);
           input_error = true;
           break;
         }
@@ -371,7 +412,7 @@ namespace ribbon {
       } else { // no more alignments
         // The inputs could not be merged (FileIO::next)
         if (!io->error.empty()) {
-          fprintf(stderr, "%s\n", io->error.c_str());
+          log_error("%s", io->error.c_str());
           input_error = true;
           break;
         }
@@ -388,22 +429,22 @@ namespace ribbon {
           if (g_fasta) { // genomic sequence data requested
             GFaSeqGet *fa_seq = g_fasta->fetch(bundle->ref_seq.c_str());
             if (fa_seq == NULL) {
-              fprintf(stderr,
-                      "Error: could not retrieve sequence data for %s!\n",
-                      bundle->ref_seq.c_str());
+              log_error("no sequence for %s in the genome FASTA",
+                        bundle->ref_seq.c_str());
               input_error = true;
               break;
             }
             bundle->gseq = fa_seq->copyRange(bundle->start, bundle->end, false,
                                             true);
           }
-          // The same sequence for the strand-invasion check (--tso-filter)
-          if (g_tso_fasta) {
-            GFaSeqGet *fa_seq = g_tso_fasta->fetch(bundle->ref_seq.c_str());
+          // The same sequence for the strand-invasion check
+          if (tso_invasion_check) {
+            GFastaDb *genome = g_genome_fasta ? g_genome_fasta.get()
+                                              : g_fasta.get();
+            GFaSeqGet *fa_seq = genome->fetch(bundle->ref_seq.c_str());
             if (fa_seq == NULL) {
-              fprintf(stderr,
-                      "Error: could not retrieve sequence data for %s!\n",
-                      bundle->ref_seq.c_str());
+              log_error("no sequence for %s in the genome FASTA",
+                        bundle->ref_seq.c_str());
               input_error = true;
               break;
             }
@@ -429,6 +470,7 @@ namespace ribbon {
             }
           }
 
+          report_chromosome_read(last_ref, last_ref_id, aln_counts);
           last_ref = ref_name;
           last_ref_id = ref_id;
           curr_end = 0;
@@ -436,10 +478,8 @@ namespace ribbon {
 
         // Stop after the last bundle: wait for the workers to finish.
         if (!more_alignments) {
-          bool is_verbose = !QUIET || RIBBON_DEBUG;
-          if (is_verbose && total_fragments) {
-            LOG_INFO(logger, "{} aligned fragments found", total_fragments);
-          }
+          report_chromosome_read(last_ref, last_ref_id, aln_counts);
+          report_small_chromosomes();
           wait_for_bundles();
           break;
         }
@@ -449,11 +489,8 @@ namespace ribbon {
         int32_t new_bidx = wait_for_data();
         if (new_bidx < 0) {
           // Should never happen!
-          fprintf(stderr,
-                  "Error: wait_for_data() returned invalid bundle index(%d)!\n",
-                  new_bidx);
-          exit(1);
-          break;
+          fatal_error("internal: wait_for_data() returned bundle index %d",
+                      new_bidx);
         }
         bundle = &(bundles[new_bidx]);
 #endif
@@ -510,32 +547,92 @@ namespace ribbon {
     std::filesystem::remove(tmp_path.c_str(), remove_error);
   }
 
+  // Whether the bow (Unicode braille) can be drawn: stderr is a terminal (not
+  // a log file) and the locale is UTF-8. The locale is the first one set of
+  // LC_ALL, LC_CTYPE and LANG, as in POSIX.
+  static bool can_draw_bow() {
+    if (!isatty(STDERR_FILENO)) return false;
+    const char *locale = NULL;
+    for (const char *name : {"LC_ALL", "LC_CTYPE", "LANG"}) {
+      const char *value = getenv(name);
+      if (value && *value) {
+        locale = value;
+        break;
+      }
+    }
+    if (!locale) return false;
+    std::string lower(locale);
+    for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+    return lower.find("utf-8") != std::string::npos
+           || lower.find("utf8") != std::string::npos;
+  }
+
   // Program driver called from main: parses the options, loads the guides if
   // given, runs process_reads so the workers assemble the bundles, writes the
   // final output (write_final_output) and cleans up. Returns the exit code.
   int32_t run(int32_t argc, char *argv[]) {
-    // Start the logger and parse the command line.
+    // Parse the command line (errors in it are printed before the logger
+    // starts), then start the logger.
+    std::vector<std::string> in_files;
+    process_options(argc, argv, in_files);
+    start_run_clock();
     quill::Backend::start();
     quill::ConsoleSinkConfig sink_config;
     // Stdout carries the GTF when no -o is given
     sink_config.set_stream("stderr");
+    // Info lines in pink (256-colour 205) on a terminal; warnings and errors
+    // keep quill's colours, and a file or pipe gets no colour codes
+    quill::ConsoleSinkConfig::Colours colours;
+    colours.assign_colour_to_log_level(quill::LogLevel::Info, "\033[38;5;205m");
+    sink_config.set_colours(colours);
     auto console_sink
         = quill::Frontend::create_or_get_sink<quill::ConsoleSink>("sink_id_1",
         sink_config);
+    // Time to the nanosecond, source file and line, message; with --debug
+    // the full quill pattern (also the thread and log level)
+    quill::PatternFormatterOptions pattern
+        = RIBBON_DEBUG ? quill::PatternFormatterOptions{}
+                       : quill::PatternFormatterOptions{
+                             "%(time) %(short_source_location:<20) %(message)",
+                             "%H:%M:%S.%Qns"};
     logger = quill::Frontend::create_or_get_logger("root",
-        std::move(console_sink));
+        std::move(console_sink), pattern);
 
-    std::vector<std::string> in_files;
-    process_options(argc, argv, in_files);
+    // Announce ribbon and its version, beside the bow. On stderr: stdout
+    // carries the GTF when no -o is given.
+    if (!QUIET || RIBBON_DEBUG) {
+      static const char *bow[] = {
+          "⠀⢠⣄⣀⡠⠀⠀⠀⠀⠀⣀⣄⡴⢈⡦⠀⠀⠀",
+          "⠀⠘⠓⠿⠷⠿⡿⠖⢴⣮⡴⠚⠛⠉⠀⠀⠀⠀",
+          "⠀⠀⠀⠀⣠⣆⡁⠀⠀⠹⢿⣦⡀⠀⠀⠀⠀⠀",
+          "⠀⠀⢀⣴⡿⠋⠀⠀⠀⠀⠈⠹⣿⣦⠀⠀⠀⠀",
+          "⢀⣴⣿⠟⠁⠀⠀⠀⠀⠀⠀⠀⠈⠻⣷⣄⠀⠀",
+          "⢿⠟⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢿⣧⡀",
+          "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠋⠀"};
+      fprintf(stderr, "\n");
+      if (can_draw_bow()) {
+        for (int32_t i = 0; i < 7; i++) {
+          if (i == 3) fprintf(stderr, "%s   ribbon v%s\n", bow[i], VERSION);
+          else fprintf(stderr, "%s\n", bow[i]);
+        }
+      } else {
+        fprintf(stderr, "ribbon v%s\n", VERSION);
+      }
+      fprintf(stderr, "\n");
+      LOG_INFO(logger, "starting ribbon version {}", VERSION);
+      // The logger writes from its own thread: flush so the version comes
+      // before the plain [ribbon] lines
+      logger->flush_log();
+      fprintf(stderr, "[ribbon] command line: %s\n", cmd_line.c_str());
+    }
+
+    // Choose the platform rules, from a sample of the reads with --platform auto.
+    if (!choose_platform(in_files)) return 1;
 
     // Register the input files.
     std::unique_ptr<FileIO> io = std::make_unique<FileIO>();
     for (const std::string& guide_file : in_files) io->add(guide_file.c_str());
 
-    // Announce the version.
-    if (!QUIET || RIBBON_DEBUG) {
-      printf("\n[ribbon] starting version: %s\n", VERSION);
-    }
 
     // Owns the count data of the guides (each guide points to its own).
     std::vector<std::unique_ptr<TranscriptCounts>> guide_transcript_counts;
@@ -550,8 +647,8 @@ namespace ribbon {
       // Open GFF/GTF file
       FILE *guide_file = fopen(guide_gff.c_str(), "r");
       if (guide_file == NULL) {
-        LOG_ERROR(logger, "error: could not open reference annotation file {}",
-          guide_gff.c_str());
+        log_error("could not open the reference annotation %s",
+                  guide_gff.c_str());
         remove_temp_output();
         return 1;
       }
@@ -569,9 +666,7 @@ namespace ribbon {
       // coordinates. Check that the reader found some.
       n_ref_guides = gff_reader.gseqtable.Count();
       if (n_ref_guides == 0 || gff_reader.gflst.Count() == 0) {
-        LOG_ERROR(logger,
-                  "error: could not find valid reference transcripts in {}\n",
-                  guide_gff.c_str());
+        log_error("no valid reference transcripts in %s", guide_gff.c_str());
         remove_temp_output();
         return 1;
       }
@@ -610,9 +705,8 @@ namespace ribbon {
         g_ref_data.add(&gff_reader, guide);
       }
       if (!QUIET || RIBBON_DEBUG) {
-        LOG_INFO(logger,
-            "reference annotation loaded! {} reference transcripts were found",
-            gff_reader.gflst.Count());
+        LOG_INFO(logger, "loaded {} reference transcripts",
+                 with_commas(gff_reader.gflst.Count()));
       }
     }
 
@@ -676,7 +770,7 @@ namespace ribbon {
 
     // Process all the alignments.
     if (!QUIET || RIBBON_DEBUG) {
-      LOG_INFO(logger, "processing alignments :-)");
+      LOG_INFO(logger, "processing input alignments, by chromosome");
     }
 
     bool no_ref_used = true;
@@ -699,7 +793,7 @@ namespace ribbon {
     io->stop(); // close all BAM files
     io.reset();
     g_fasta.reset();
-    g_tso_fasta.reset();
+    g_genome_fasta.reset();
 
     // Stop after an input error (process_reads printed it), without output.
     if (!reads_ok) {
@@ -709,21 +803,26 @@ namespace ribbon {
 
     // Warn if none of the guides matched the sequences of the alignments.
     if (guided && no_ref_used) {
-      fprintf(stderr,
-              "WARNING: no reference transcripts were found for the genomic "
-              "sequences where reads were mapped!\n"
-              "Please make sure the -G annotation file uses the same naming "
-              "convention for the genome sequences.\n");
+      log_warning("none of the sequences with alignments has transcripts in "
+                  "the -G annotation; check that both use the same sequence "
+                  "names");
+      skipped_input.chromosomes_without_guides.clear(); // said above
     }
 
     // Close the temporary results file and log the totals.
     fclose(f_out);
 
     if (!QUIET || RIBBON_DEBUG) {
-      LOG_INFO(logger, "total count of aligned fragments: {}", total_fragments);
-      if (total_fragments)
-        LOG_INFO(logger, "fragment coverage length: {}",
-                 total_frag_len / total_fragments);
+      // Closes the input section. Fragments are weighted (a multi-mapped one
+      // counts 1 / NH at each place), so their total is not a whole number.
+      char decimals[8];
+      snprintf(decimals, sizeof decimals, "%.2f",
+               total_fragments - (int64_t)total_fragments);
+      LOG_INFO(logger, "assembled {} alignments: {}{} aligned fragments, "
+               "mean fragment coverage length {:.2f} bp",
+               with_commas(total_alignments_read),
+               with_commas((int64_t)total_fragments), decimals + 1,
+               total_fragments ? total_frag_len / total_fragments : 0.0);
     }
 
     // Open the final output file and write its header.
@@ -731,8 +830,7 @@ namespace ribbon {
     if (out_fname != "stdout") {
       f_out = fopen(out_fname.c_str(), "w");
       if (f_out == NULL) {
-        fprintf(stderr, "Error creating output file %s\n", out_fname.c_str());
-        exit(1);
+        fatal_error("cannot create the output file %s", out_fname.c_str());
       }
     }
 
@@ -749,9 +847,14 @@ namespace ribbon {
     std::error_code remove_error;
     if (!std::filesystem::remove(tmp_path.c_str(), remove_error)
         || remove_error) {
-      fprintf(stderr, "Error removing temporary directory: %s\n",
-              tmp_path.c_str());
+      log_warning("could not remove the temporary directory %s",
+                  tmp_path.c_str());
     }
+
+    // Notes on the input that was skipped, once each, then what the output
+    // holds.
+    report_skipped_input();
+    report_output_summary();
 
     // Free the table of sequence names.
     gffnames_unref(gseq_names); // deallocate names collection

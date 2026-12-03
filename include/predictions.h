@@ -8,8 +8,9 @@
 namespace ribbon {
   void finalize_predictions(BundleData *bundle);
 
-  // Transcript starts from 5' UMI molecules (--sq3; the mitochondrial
-  // chromosome, or every chromosome with --tso-filter); see predictions.cpp.
+  // Transcript starts from 5' UMI molecules (UMI mode; the mitochondrial
+  // chromosome, or every chromosome with umi_start_piles_everywhere); see
+  // predictions.cpp.
   void find_start_peaks(BundleData *bundle);
 
   // Genes of the predictions (union-find over the flagged predictions that

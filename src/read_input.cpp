@@ -4,9 +4,16 @@
 // junctions from the CIGAR, junction checks against the MD tag and pairing of
 // mates.
 
-// --sq3: SmartSeq3 data, where read 1 with a UMI has the orientation of the
-// transcript
+// UMI mode (platform sq3 or sq3x): read 1 with a UMI has the orientation of
+// the transcript
 extern bool smartseq3;
+// The platform and the rules it sets (see choose_platform)
+extern std::string platform;
+extern bool tso_invasion_check;
+extern bool umi_start_piles_everywhere;
+extern std::unique_ptr<GFastaDb> g_genome_fasta;
+extern std::unique_ptr<GFastaDb> g_fasta;
+extern std::string cram_ref;
 extern bool fr_strand;
 extern bool rf_strand;
 // Anchor length for junction to be considered well supported
@@ -332,8 +339,9 @@ namespace ribbon {
     umi = brec.tag_str("UB"); // UMI barcode
 
     if (!barcode || !strlen(barcode)) {
-      fprintf(stderr, "No barcode present in read %s - ignoring\n",
-              brec.name());
+      // Counted, and reported once at the end of the run
+      if (skipped_input.reads_without_barcode++ == 0)
+        skipped_input.first_read_without_barcode = brec.name();
       return;
     }
 
@@ -450,6 +458,164 @@ namespace ribbon {
     // Pair the read with its mate.
     process_pairs(reads, read_idx, brec, hash_read, curr_start, read_start, nh,
                   hi, read_count);
+  }
+
+  // What a sample of the reads says about the platform (see choose_platform).
+  struct PlatformSample {
+    int64_t reads = 0;            // mapped primary alignments looked at
+    int64_t umi_reads = 0;        // of them, with a UMI (non-empty UB tag)
+    int64_t molecules = 0;        // distinct UMI molecules (read 1 5' ends)
+    int64_t invasion_like = 0;    // of them, GGG in the 4 bases upstream
+    int64_t control_like = 0;     // GGG 21-24 bp upstream (local background)
+  };
+
+  // True if the 4 genome bases from from to from + 3 (1-based) contain GGG on
+  // the strand (CCC on the forward strand for '-').
+  static bool has_ggg(GFaSeqGet *seq, int64_t from, char strand) {
+    if (from < 1 || (seq->getseqlen() > 0 && from + 3 > seq->getseqlen()))
+      return false;
+    const char *bases = seq->getRange(from, from + 3);
+    if (!bases) return false;
+    char g = strand == '+' ? 'G' : 'C';
+    int32_t run = 0;
+    for (int32_t i = 0; i < 4; i++) {
+      run = (toupper(bases[i]) == g) ? run + 1 : 0;
+      if (run == 3) return true;
+    }
+    return false;
+  }
+
+  // Reads the first alignments of each input file (about max_reads in all,
+  // the mitochondrial chromosome left out): how many have a UMI and, with a
+  // genome, how many UMI molecules have GGG right before their 5' end, the
+  // trace of TSO strand invasion, against the same 4 bases 20 bp further
+  // upstream.
+  static PlatformSample sample_reads(const std::vector<std::string>& in_files,
+                                     GFastaDb *genome) {
+    const int64_t max_reads = 2000000;
+    const int64_t enough_molecules = 50000;
+    PlatformSample sample;
+    std::unordered_set<std::string> seen;
+    for (const std::string& file : in_files) {
+      GSamReader reader(file.c_str(), cram_ref.empty() ? NULL : cram_ref.c_str());
+      int64_t budget = max_reads / count_of(in_files);
+      std::string chrom;
+      GFaSeqGet *seq = NULL;
+      GSamRecord *brec;
+      while (budget > 0 && sample.molecules < enough_molecules
+             && (brec = reader.next()) != NULL) {
+        std::unique_ptr<GSamRecord> owned(brec);
+        if (brec->isUnmapped() || !brec->isPrimary()
+            || (brec->flags() & BAM_FSUPPLEMENTARY)) continue;
+        if (chrom != brec->refName()) {
+          chrom = brec->refName();
+          seq = genome ? genome->fetch(chrom.c_str()) : NULL;
+        }
+        if (is_mitochondrial(chrom)) continue;
+        budget--; sample.reads++;
+        const char *umi = brec->tag_str("UB");
+        if (!umi || !*umi) continue;
+        sample.umi_reads++;
+
+        // A molecule: read 1 (or an unpaired read) with its UMI, cell, strand
+        // and 5' end
+        if (brec->isPaired() && !(brec->flags() & BAM_FREAD1)) continue;
+        char strand = (brec->flags() & BAM_FREVERSE) ? '-' : '+';
+        int64_t five_prime = strand == '+' ? brec->start : brec->end;
+        const char *cell = brec->tag_str("BC");
+        std::string key = std::string(cell ? cell : "") + ":" + umi + ":"
+            + strand + ":" + std::to_string(five_prime);
+        if (!seen.insert(key).second) continue;
+        sample.molecules++;
+        if (!seq) continue;
+        // The 4 bases upstream on the strand, and the control 20 bp further
+        int64_t up = strand == '+' ? five_prime - 4 : five_prime + 1;
+        int64_t control = strand == '+' ? up - 20 : up + 20;
+        sample.invasion_like += has_ggg(seq, up, strand);
+        sample.control_like += has_ggg(seq, control, strand);
+      }
+    }
+    return sample;
+  }
+
+  // Sets the rules of the platform (--platform): UMI mode (smartseq3), the
+  // TSO-invasion check and the UMI start piles on every chromosome. With auto
+  // the platform is chosen from a sample of the reads (sample_reads): no UMI
+  // reads -> none; UMI reads whose 5' ends have GGG upstream more than
+  // invasion_fold times as often as 20 bp further up -> sq3 (Smart-seq3, whose
+  // TSO invades); otherwise sq3x (Smart-seq3xpress). On HEK293T Smart-seq3,
+  // chr21: 27.7% of molecules against 2.0% of random positions; Jurkat
+  // Smart-seq3xpress: 2.0% against 2.0%. Without a genome, or with too few
+  // molecules to tell, UMI reads get the sq3 rules without the check (the
+  // invasion piles then only start transcripts on the mitochondrial
+  // chromosome). Returns false (after a message) if the choice is impossible.
+  bool choose_platform(const std::vector<std::string>& in_files) {
+    const double invasion_fold = 3;
+    const int64_t min_molecules = 2000;
+    GFastaDb *genome = g_genome_fasta ? g_genome_fasta.get() : g_fasta.get();
+    std::string reason;
+
+    // The input files must exist before we sample them (FileIO::add checks
+    // again, for the main pass).
+    for (const std::string& file : in_files)
+      if (file != "-" && (!std::filesystem::exists(file)
+                          || std::filesystem::is_directory(file)))
+        fatal_error("the input file %s does not exist", file.c_str());
+
+    if (platform == "auto") {
+      for (const std::string& file : in_files)
+        if (file == "-") {
+          log_error("with input from stdin, give --platform (auto reads a "
+                    "sample of the input first)");
+          return false;
+        }
+      PlatformSample sample = sample_reads(in_files, genome);
+      char buf[512];
+      if (sample.umi_reads == 0) {
+        platform = "none";
+        snprintf(buf, sizeof buf, "no UMI reads in %s sampled primary "
+                 "alignments", with_commas(sample.reads).c_str());
+        reason = buf;
+      } else {
+        double inv = sample.molecules
+            ? 100.0 * sample.invasion_like / sample.molecules : 0;
+        double ctl = sample.molecules
+            ? 100.0 * sample.control_like / sample.molecules : 0;
+        snprintf(buf, sizeof buf, "UMI reads %.1f%% of %s sampled primary "
+                 "alignments; %s UMI molecules",
+                 100.0 * sample.umi_reads / sample.reads,
+                 with_commas(sample.reads).c_str(),
+                 with_commas(sample.molecules).c_str());
+        reason = buf;
+        if (!genome) {
+          platform = "sq3";
+          reason += "; no --genome to look for TSO strand invasion: sq3 "
+                    "rules without the invasion check";
+        } else if (sample.molecules < min_molecules) {
+          platform = "sq3";
+          reason += "; too few molecules to look for TSO strand invasion: "
+                    "sq3 rules without the invasion check";
+        } else {
+          snprintf(buf, sizeof buf, "; GGG before %.1f%% of their 5' ends "
+                   "(%.1f%% 20 bp further upstream)", inv, ctl);
+          reason += buf;
+          platform = inv > invasion_fold * std::max(ctl, 0.5) ? "sq3" : "sq3x";
+        }
+      }
+    }
+
+    // The rules of the platform
+    smartseq3 = platform == "sq3" || platform == "sq3x";
+    tso_invasion_check = platform == "sq3" && genome != NULL;
+    umi_start_piles_everywhere = platform == "sq3x" || tso_invasion_check;
+    if (platform == "sq3" && !genome && reason.empty()) // auto says why
+      log_warning("platform sq3 without --genome: no TSO strand-invasion "
+                  "check");
+    // Always printed, also with --quiet: the platform changes the results
+    fprintf(stderr, "[ribbon] platform %s%s%s%s\n", platform.c_str(),
+            reason.empty() ? "" : " (", reason.c_str(),
+            reason.empty() ? "" : ")");
+    return true;
   }
 
 } // namespace ribbon
@@ -593,8 +759,7 @@ void FileIO::add(const char *fn) {
   bool is_stdin = sfn == "-";
   if (!is_stdin
       && (!std::filesystem::exists(fn) || std::filesystem::is_directory(fn))) {
-    fprintf(stderr, "Error: input file %s cannot be found!\n", fn);
-    exit(1);
+    fatal_error("the input file %s does not exist", fn);
   }
   files.push_back(sfn);
 }

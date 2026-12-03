@@ -653,7 +653,7 @@ namespace ribbon {
     }
   }
 
-  // True if the read's strand came from its UMI (--sq3): the library gives
+  // True if the read's strand came from its UMI (UMI mode): the library gives
   // it, so it holds whatever the read's junctions or mates show.
   bool has_umi_strand(const CReadAln& read) {
     return read.umi_strand != '.';
@@ -854,7 +854,7 @@ namespace ribbon {
       }
 
       // Check whether we need to unstrand the read: a strand that came from
-      // its UMI (--sq3) is kept. With bad junctions it needs a stranded one.
+      // its UMI (UMI mode) is kept. With bad junctions it needs a stranded one.
       if (!has_umi_strand(read)) {
         if (!junctions_ok) {
           if (read.strand != '.' && !has_stranded_junction(read))

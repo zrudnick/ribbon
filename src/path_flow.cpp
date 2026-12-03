@@ -327,7 +327,7 @@ namespace ribbon {
           * (node->end - node->start + 1);
       // The flow takes the same share of the node's raw coverage: the node is
       // depleted by a share (node_coverage *= 1 - node_flux below), so its raw
-      // / deduplicated ratio does not change. Without --sq3 it is 1.
+      // / deduplicated ratio does not change. Outside UMI mode it is 1.
       double node_raw_ratio = 1;
       if (node->cell_cov[context.cell] > 0)
         node_raw_ratio = node->cell_cov_raw[context.cell]

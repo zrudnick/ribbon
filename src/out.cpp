@@ -20,7 +20,7 @@
 // Import globals from main program:
 
 extern FILE *f_out;
-// --sq3: cov is deduplicated and raw_cov is printed beside it
+// UMI mode: cov is deduplicated and raw_cov is printed beside it
 extern bool smartseq3;
 extern std::string label;
 extern std::string tmp_fname; // temporary results file written by worker threads
@@ -107,10 +107,7 @@ namespace ribbon {
       if (open_files.size() >= max_open_files) close_all();
       std::string path = path_of(cell);
       FILE *file = fopen(path.c_str(), created.count(cell) ? "a" : "w");
-      if (!file) {
-        perror(path.c_str());
-        exit(1);
-      }
+      if (!file) fatal_error("cannot create the file %s", path.c_str());
       created.insert(cell);
       open_files[cell] = file;
       return file;
@@ -123,8 +120,8 @@ namespace ribbon {
     }
   };
 
-  // A transcript's values in one cell: its coverage, FPKM, TPM and (with
-  // --sq3) UMI molecules.
+  // A transcript's values in one cell: its coverage, FPKM, TPM and (in UMI
+  // mode) UMI molecules.
   struct CellValues {
     std::string cell;
     double cov = 0;
@@ -138,7 +135,7 @@ namespace ribbon {
   // cell, so it differs from the pooled TPM, whose total also counts the
   // coverage that no transcript took.
   std::vector<CellValues> cell_values_of(const std::string& transcript_line) {
-    // With --sq3: the cells' UMI molecules (a cell with none is not listed)
+    // In UMI mode: the cells' UMI molecules (a cell with none is not listed)
     std::map<std::string, double> cell_molecules;
     for (const auto& cell : parse_cell_values(transcript_line,
                                               "cell_molecules"))
@@ -167,7 +164,7 @@ namespace ribbon {
 
   // Writes a transcript (its first line and its exon lines) to the GTF of
   // each of its cells. The first line gets the cell's own coverage, molecules
-  // (with --sq3), FPKM and TPM.
+  // (in UMI mode), FPKM and TPM.
   void write_transcript_to_cell_gtfs(CellGtfWriter& writer,
                                      const std::vector<std::string>& lines) {
     std::vector<CellValues> cells = cell_values_of(lines[0]);
@@ -206,7 +203,7 @@ namespace ribbon {
 
   // The read count tables of --quant: one per cell and one for all cells
   // (pooled.quant). The first columns are oarfish's (tname, len, num_reads),
-  // then tpm, cov and, with --sq3, molecules. A transcript is named by the
+  // then tpm, cov and, in UMI mode, molecules. A transcript is named by the
   // reference transcript it matches, else by its own id; rows with the same
   // name in a table (two transcripts that match one guide) are summed.
   struct QuantTables {
@@ -292,8 +289,7 @@ namespace ribbon {
       std::string path = dir + "/" + name + ".quant";
       FILE *file = fopen(path.c_str(), "w");
       if (!file) {
-        fprintf(stderr, "Error creating file %s\n", path.c_str());
-        exit(1);
+        fatal_error("cannot create the file %s", path.c_str());
       }
       fprintf(file, "tname\tlen\tnum_reads\ttpm\tcov%s\n",
               has_molecules ? "\tmolecules" : "");
@@ -349,9 +345,8 @@ namespace ribbon {
       while (next_line()) {
         if (sscanf(line.c_str(), "%d %d %d %d %lg", &is_transcript,
                    &line_count, &transcript_len, &transcript_no, &cov) != 5) {
-          fprintf(stderr, "Malformed line in temporary file %s: %s\n",
-                  tmp_fname.c_str(), line.c_str());
-          exit(1);
+          fatal_error("malformed line in the temporary file %s: %s",
+                      tmp_fname.c_str(), line.c_str());
         }
         if (cov < 0) cov = 0;
         if (total_frag_len > 0.001) fpkm = cov * 1000000000 / total_frag_len;
@@ -360,15 +355,15 @@ namespace ribbon {
         else tpm = 0.0;
         if (is_transcript) { // this is a transcript
           std::vector<std::string> transcript_lines;
+          std::string first_line; // the transcript line, for the summary
           for (int32_t i = 0; i < line_count; i++) {
             if (!next_line()) {
-              fprintf(stderr,
-                      "Temporary file %s ends in the middle of a transcript\n",
-                      tmp_fname.c_str());
-              exit(1);
+              fatal_error("the temporary file %s ends in the middle of a "
+                          "transcript", tmp_fname.c_str());
             }
             if (cell_writer) transcript_lines.push_back(line);
             if (!i) {
+              first_line = line;
               if (quant_tables)
                 quant_tables->add_transcript(line, transcript_len, cov, tpm);
               fprintf(f_out, "%s", line.c_str());
@@ -379,6 +374,8 @@ namespace ribbon {
           }
           if (cell_writer)
             write_transcript_to_cell_gtfs(*cell_writer, transcript_lines);
+          output_summary.add_transcript(first_line, line_count - 1,
+                                        transcript_len);
         }
       }
 
@@ -392,12 +389,12 @@ namespace ribbon {
       tmp_in.close();
       int32_t rv = remove(tmp_fname.c_str());
       if (rv) {
-        perror(tmp_fname.c_str());
+        log_warning("could not remove the temporary file %s",
+                    tmp_fname.c_str());
       }
     } else {
       fclose(f_out);
-      fprintf(stderr, "No temporary file %s present!\n", tmp_fname.c_str());
-      exit(1);
+      fatal_error("the temporary file %s is missing", tmp_fname.c_str());
     }
   }
 
@@ -461,10 +458,8 @@ namespace ribbon {
             int32_t root_m = find_gene_root(gene_parent, m);
             if (root_n == root_m) {
               if (gene_of_prediction[m] > -1) {
-                fprintf(stderr,
-                        "Overlapping predictions with different gene "
-                        "number!\n");
-                exit(1);
+                fatal_error("internal: overlapping transcripts with "
+                            "different gene numbers");
               }
               gene_of_prediction[m] = gene_of_prediction[p];
             }
@@ -500,7 +495,7 @@ namespace ribbon {
     }
 
     fprintf(f_out, "cov \"%.6f\";", p.cov);
-    // With --sq3 cov is deduplicated; raw_cov counts every PCR copy, and
+    // In UMI mode cov is deduplicated; raw_cov counts every PCR copy, and
     // molecules counts the UMI molecules that start at the 5' end
     if (smartseq3) {
       fprintf(f_out, " raw_cov \"%.6f\";", p.cov * p.raw_ratio);
@@ -531,7 +526,7 @@ namespace ribbon {
           fprintf(f_out, " cell_quant_cov \"%s:%f\";",
                   cell_names[cell]->c_str(), p.cell_quant_cov[cell]);
 
-    // With --sq3, the molecules of each cell that has the transcript and any
+    // In UMI mode, the molecules of each cell that has the transcript and any
     for (int32_t cell = 0; cell < count_of(p.cell_molecules); ++cell)
       if (p.cell_cov[cell] > 0 && p.cell_molecules[cell] > 0)
         fprintf(f_out, " cell_molecules \"%s:%.3f\";",

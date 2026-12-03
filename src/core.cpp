@@ -10,7 +10,7 @@ extern int32_t min_transcript_len;
 extern bool drop_shadowed;
 // With --quant: the directory of the read count tables (empty: off)
 extern std::string quant_dir;
-// --sq3, and the deduplication it turns on (off with --keep-pcr-copies; see
+// UMI mode, and the deduplication it turns on (off with --keep-pcr-copies; see
 // weight_reads_by_molecule)
 extern bool smartseq3;
 extern bool dedup_pcr_copies;
@@ -342,7 +342,7 @@ namespace ribbon {
       }
   }
 
-  // With --sq3: counts each molecule once instead of every PCR copy. Copies of
+  // In UMI mode: counts each molecule once instead of every PCR copy. Copies of
   // a molecule share its UMI but not always their alignment (SmartSeq3
   // amplifies full-length cDNA before tagmentation, so read 2 often differs),
   // so a UMI molecule is (cell, UMI, strand) in the bundle: its reads weigh
@@ -439,9 +439,9 @@ namespace ribbon {
                                || state.start_group['+'] != NULL;
     if (has_stranded_groups) {
       GraphTables tables;
-      // With --sq3 (on the mitochondrial chromosome, or everywhere with
-      // --tso-filter): transcript starts from 5' UMI molecules, used as trim
-      // points when the graph is built
+      // In UMI mode (on the mitochondrial chromosome, or everywhere with
+      // umi_start_piles_everywhere): transcript starts from 5' UMI molecules,
+      // used as trim points when the graph is built
       find_start_peaks(bundle);
       get_splice_graphs(bundle, state, tables);
       free_pre_graphs(state);

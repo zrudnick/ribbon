@@ -16,6 +16,7 @@
 #include "gff.h"
 #include "time.h"
 #include "utils.h" // helpers that do not depend on ribbon types
+#include "messages.h" // warnings, errors and notes for the user
 
 // A dynamically sized bit vector: the path_bits of nodes and edges that
 // transfrags, paths and graph nodes carry. Missing bits count as 0 when
@@ -545,14 +546,14 @@ namespace ribbon {
     int16_t nh;
     int32_t bc; // SCELL -1 if uninitiated
     std::string ub; // SCELL
-    // Read 1 of a pair (BAM flag); with --sq3 the start of a read 1 with a UMI
+    // Read 1 of a pair (BAM flag); in UMI mode the start of a read 1 with a UMI
     // is the 5' end of its molecule (see drop_unsupported_single_exons)
     bool is_read1 = false;
     // One mate of a pair whose other mate is mapped (BAM flags). Without its
     // mate in the bundle it counts as half a fragment for --quant (see
     // fill_transfrags), so the two mates of a split pair make one fragment
     bool has_mapped_mate = false;
-    // With --sq3, the strand that the read's UMI gave it when it was read
+    // In UMI mode, the strand that the read's UMI gave it when it was read
     // ('.' for a read without a UMI). Grouping keeps it (has_umi_strand);
     // the 5' counts use it (collect_umi_starts)
     char umi_strand = '.';
@@ -560,7 +561,7 @@ namespace ribbon {
     // Keeps count for all reads (including paired and unpaired)
     float read_count;
     std::vector<float> pair_count; // keeps count for all paired reads
-    // With --sq3: read_count and pair_count before PCR copies were folded (see
+    // In UMI mode: read_count and pair_count before PCR copies were folded (see
     // weight_reads_by_molecule); read_count_raw < 0 when not set
     float read_count_raw = -1;
     std::vector<float> pair_count_raw;
@@ -650,9 +651,10 @@ namespace ribbon {
     // The graph path (node ids) the prediction came from, kept until the
     // graph's cells are done (see drop_shadowed_paths)
     std::vector<int32_t> path_nodes;
-    // Coverage before PCR copies were folded, divided by cov (1 without --sq3)
+    // Coverage before PCR copies were folded, divided by cov (1 outside UMI
+    // mode)
     float raw_ratio = 1;
-    // With --sq3: the UMI molecules of each cell that start at the 5' end and
+    // In UMI mode: the UMI molecules of each cell that start at the 5' end and
     // fit the exons (see count_molecules_of_predictions); empty otherwise
     std::vector<float> cell_molecules;
     // With --quant: each cell's coverage with the coverage of shared nodes
@@ -723,9 +725,10 @@ namespace ribbon {
     // count is its cov x length / (bases per fragment) (see
     // assign_fragment_to_transfrags and QuantTables)
     // With --quant: the paths of each cell and graph (see QuantGroup)
-    // With --sq3 (the mitochondrial chromosome, or all with --tso-filter): the
-    // positions where a transcript starts by its 5' UMI molecules, per strand,
-    // with the abundance of their source or sink link (see find_start_peaks)
+    // In UMI mode (the mitochondrial chromosome, or all with
+    // umi_start_piles_everywhere): the positions where a transcript starts by
+    // its 5' UMI molecules, per strand, with the abundance of their source or
+    // sink link (see find_start_peaks)
     PerStrand<std::vector<std::pair<uint32_t, float>>> start_peaks;
     std::vector<QuantGroup> quant_groups;
     std::vector<double> cell_placed_fragments;
@@ -733,8 +736,9 @@ namespace ribbon {
 
     std::string ref_seq; // reference sequence name
     char *gseq; // actual genomic sequence for the bundle
-    // With --tso-filter: the bundle's genomic sequence, upper case, for the
-    // strand-invasion check only (see is_tso_strand_invasion); NULL otherwise
+    // With the invasion check: the bundle's genomic sequence, upper case, for
+    // the strand-invasion check only (see is_tso_strand_invasion); NULL
+    // otherwise
     char *tso_gseq;
     ReadList reads;
     // Per-bp coverage of each strand and of all reads (see BpCoverage)
@@ -1008,7 +1012,8 @@ namespace ribbon {
     int32_t node_id;
     float cov;
     std::vector<float> cell_cov; // SCELL defines single cell coverage of node
-    // The same before PCR copies were folded (equal to cell_cov without --sq3)
+    // The same before PCR copies were folded (equal to cell_cov outside UMI
+    // mode)
     std::vector<float> cell_cov_raw;
     std::vector<int32_t> child;
     std::vector<int32_t> parent;

@@ -12,9 +12,8 @@
 extern FILE *f_out;
 extern bool guided;
 extern bool trim_by_coverage;
-// --sq3: SmartSeq3 data, where read 1 with a UMI has the orientation of the
-// transcript
-extern bool smartseq3;
+// --platform (see choose_platform in read_input.cpp)
+extern std::string platform;
 extern bool fr_strand;
 extern bool rf_strand;
 // minimum length for a transcript to be printed
@@ -66,8 +65,8 @@ extern std::string quant_dir;
 extern std::unordered_set<std::string> excluded_seqs;
 extern int32_t n_threads;
 extern std::unique_ptr<GFastaDb> g_fasta;
-// --tso-filter (see is_tso_strand_invasion in predictions.cpp)
-extern std::unique_ptr<GFastaDb> g_tso_fasta;
+// --genome (see choose_platform in read_input.cpp)
+extern std::unique_ptr<GFastaDb> g_genome_fasta;
 // --mito (see is_mitochondrial in utils.cpp)
 extern std::string mito_name;
 extern std::string guide_gff;
@@ -103,7 +102,7 @@ namespace ribbon {
                  "ribbon"};
 
     // Values that we check or combine before storing them in the settings.
-    std::string tso_fasta_path;
+    std::string genome_path;
     std::string guide_path, out_path, label_str, fasta_path, exclude_str,
         cram_ref_path;
     bool no_trim = false;
@@ -120,10 +119,19 @@ namespace ribbon {
         "input alignment file(s) (BAM/CRAM, or - for stdin)")->required();
     app.add_flag("--rf", rf_strand, "assume stranded library fr-firststrand");
     app.add_flag("--fr", fr_strand, "assume stranded library fr-secondstrand");
-    app.add_flag("--sq3", smartseq3, "SmartSeq3 single-cell mode");
+    app.add_option("--platform", platform,
+                   "library protocol: sq3 (Smart-seq3: UMI reads, TSO strand "
+                   "invasion), sq3x (Smart-seq3xpress: UMI reads, no "
+                   "invasion), none (no UMI reads, e.g. Smart-seq2), or auto: "
+                   "chosen from a sample of the reads (UMI tags; with "
+                   "--genome, GGG before UMI read starts) (default: auto)")
+        ->check(CLI::IsMember({"auto", "none", "sq3", "sq3x"}));
     app.add_flag("-t", no_trim,
                  "disable trimming of predicted transcripts based on coverage");
-    app.add_flag("--quiet", QUIET, "turn off verbose (log processing details)");
+    app.add_flag("--quiet", QUIET, "print only the platform line, warnings and "
+                 "errors");
+    app.add_flag("--debug", RIBBON_DEBUG, "also log processing details (threads, "
+                 "per-read warnings, source file and line of each message)");
     app.add_option("-G", guide_path,
                    "reference annotation to use for guiding the assembly "
                    "process (GTF/GFF)")
@@ -138,8 +146,8 @@ namespace ribbon {
     app.add_flag("--quant", quant,
                  "also write one table of transcript read counts per cell "
                  "(columns of oarfish: tname, len, num_reads; then tpm, cov "
-                 "and, with --sq3, molecules) in the directory 'quant' next "
-                 "to the output GTF, as <cell>.quant, and all cells together "
+                 "and, with UMI reads, molecules) in the directory 'quant' "
+                 "next to the output GTF, as <cell>.quant, and all cells together "
                  "as pooled.quant");
     app.add_option("-l", label_str,
                    "name prefix for output transcripts (default: RBN)");
@@ -157,19 +165,19 @@ namespace ribbon {
                  "reads on it also fits a path with more pooled coverage "
                  "(default: the cell is taken off such paths)");
     app.add_flag("--keep-pcr-copies", keep_pcr_copies,
-                 "with --sq3, count every read, PCR copies included (default: "
-                 "the copies of a UMI molecule, and identical internal pairs, "
+                 "with UMI reads, count every read, PCR copies included "
+                 "(default: the copies of a UMI molecule, and identical internal pairs, "
                  "count once)");
     app.add_flag("--keep-paths-without-umi-starts",
                  keep_paths_without_umi_starts,
-                 "with --sq3, keep a novel multi-exon transcript although no "
-                 "UMI molecule starts near its 5' end (default: such "
+                 "with UMI reads, keep a novel multi-exon transcript although "
+                 "no UMI molecule starts near its 5' end (default: such "
                  "transcripts are dropped)");
     app.add_flag("--keep-weak-junction-paths", keep_weak_junction_paths,
                  "keep a novel multi-exon transcript although one of its "
                  "junctions has a single piece of distinct evidence over all "
                  "cells (default: such transcripts are dropped; evidence = "
-                 "distinct read alignments, and with --sq3 UMI molecules "
+                 "distinct read alignments, and with UMI reads UMI molecules "
                  "instead of their reads)");
     app.add_option("--min-borrowed-share", min_borrowed_share,
                    "in each cell, drop a novel path that has a junction the "
@@ -203,15 +211,14 @@ namespace ribbon {
                    "sequence(s), comma-separated");
     app.add_option("-S,--rseq", fasta_path,
                    "reference genome sequence (FASTA)");
-    app.add_option("--tso-filter", tso_fasta_path,
-                   "with --sq3, the genome (FASTA) used to recognize TSO "
-                   "strand invasion: a UMI molecule with GGG in the 4 bases "
-                   "upstream of its 5' end does not count as a transcript "
-                   "start in the single-exon test or in the molecule counts; "
-                   "it also lets piles of UMI molecule starts start "
-                   "transcripts on every chromosome, not only the "
-                   "mitochondrial one (does not turn on the splice-motif "
-                   "checks of -S)");
+    app.add_option("--genome", genome_path,
+                   "the genome (FASTA), used to choose the platform (auto) "
+                   "and, with platform sq3, to recognize TSO strand invasion: "
+                   "a UMI molecule with GGG in the 4 bases upstream of its "
+                   "5' end does not count as a transcript start in the "
+                   "single-exon test or in the molecule counts (does not turn "
+                   "on the splice-motif checks of -S)")
+        ->check(CLI::ExistingFile);
     app.add_option("--mito", mito_name,
                    "name of the mitochondrial chromosome, if it is not one of "
                    "the usual names (MT, chrM, chrMT, M, Mito, chrmt, "
@@ -247,31 +254,22 @@ namespace ribbon {
     if (keep_paths_without_umi_starts) require_umi_starts = false;
     if (keep_weak_junction_paths) require_junction_evidence = false;
 
-    // Check the combination of options and log the command line.
+    // Check the combination of options. The logger does not run yet, so the
+    // errors here go to stderr directly, in the same "error: ..." form.
     if (fr_strand && rf_strand) {
-      fprintf(stderr, "Error: --fr and --rf options are incompatible.\n");
+      fprintf(stderr, "error: --fr and --rf cannot be used together\n");
       exit(1);
-    }
-
-    if (!QUIET || RIBBON_DEBUG) {
-      LOG_INFO(logger, "starting ribbon version {}, command line: {}", VERSION,
-               cmd_line.c_str());
     }
 
     // Check the option values and store them in the global settings.
     if (min_transcript_len < 30) {
-      fprintf(stderr, "Error: invalid -m value, must be >=30)\n");
+      fprintf(stderr, "error: -m must be at least 30\n");
       exit(1);
     }
     if (!fasta_path.empty())
       g_fasta = std::make_unique<GFastaDb>(fasta_path.c_str());
-    if (!tso_fasta_path.empty()) {
-      if (!smartseq3) {
-        fprintf(stderr, "Error: --tso-filter needs --sq3\n");
-        exit(1);
-      }
-      g_tso_fasta = std::make_unique<GFastaDb>(tso_fasta_path.c_str());
-    }
+    if (!genome_path.empty())
+      g_genome_fasta = std::make_unique<GFastaDb>(genome_path.c_str());
     if (!cram_ref_path.empty()) cram_ref = cram_ref_path.c_str();
     if (!exclude_str.empty()) {
       // Split by comma and populate excludeGSeqs
@@ -285,11 +283,11 @@ namespace ribbon {
     }
     if (n_threads <= 0) n_threads = 1;
     if (min_read_coverage < 0.001) {
-      fprintf(stderr, "Error: invalid -c value, must be >=0.001)\n");
+      fprintf(stderr, "error: -c must be at least 0.001\n");
       exit(1);
     }
     if (min_single_exon_coverage < 0.001) {
-      fprintf(stderr, "Error: invalid -s value, must be >=0.001)\n");
+      fprintf(stderr, "error: -s must be at least 0.001\n");
       exit(1);
     }
     if (min_bundle_distance > runoff_distance)
@@ -298,14 +296,12 @@ namespace ribbon {
     if (min_bundle_distance < 100) min_bundle_distance = 100;
     if (!label_str.empty()) label = label_str.c_str();
     if (min_borrowed_share < 0 || min_borrowed_share > 1) {
-      fprintf(stderr, "Error: invalid --min-borrowed-share value, must be "
-              "between 0 and 1\n");
+      fprintf(stderr, "error: --min-borrowed-share must be between 0 and 1\n");
       exit(1);
     }
     if (isoform_fraction >= 1) {
       fprintf(stderr,
-              "Miminum isoform fraction (-f coefficient: %f) needs to be "
-              "less than 1\n",
+              "error: -f must be less than 1 (got %g)\n",
               isoform_fraction);
       exit(1);
     }
@@ -341,7 +337,7 @@ namespace ribbon {
         // Directory does not exist, create it
         if (Gmkdir(out_dir.c_str())
             && !std::filesystem::exists(out_dir.c_str())) {
-          fprintf(stderr, "Error: cannot create directory %s!\n",
+          fprintf(stderr, "error: cannot create the directory %s\n",
                   out_dir.c_str());
           exit(1);
         }
@@ -355,7 +351,7 @@ namespace ribbon {
       std::error_code create_error;
       std::filesystem::create_directories(demultiplexed_dir, create_error);
       if (create_error) {
-        fprintf(stderr, "Error creating directory %s: %s\n",
+        fprintf(stderr, "error: cannot create the directory %s (%s)\n",
                 demultiplexed_dir.c_str(), create_error.message().c_str());
         exit(1);
       }
@@ -366,7 +362,7 @@ namespace ribbon {
       std::error_code create_error;
       std::filesystem::create_directories(quant_dir, create_error);
       if (create_error) {
-        fprintf(stderr, "Error creating directory %s: %s\n",
+        fprintf(stderr, "error: cannot create the directory %s (%s)\n",
                 quant_dir.c_str(), create_error.message().c_str());
         exit(1);
       }
@@ -378,7 +374,7 @@ namespace ribbon {
       while (!templ.empty() && templ.back() == '/') templ.pop_back();
       templ += "/tmp_XXXXXX";
       if (mkdtemp(&templ[0]) == NULL) {
-        fprintf(stderr, "Error creating temp dir %s!(%s)\n", templ.c_str(),
+        fprintf(stderr, "error: cannot create the temporary directory %s (%s)\n", templ.c_str(),
                 strerror(errno));
         exit(1);
       }
@@ -391,7 +387,7 @@ namespace ribbon {
     tmp_fname += ".tmp";
     f_out = fopen(tmp_fname.c_str(), "w");
     if (f_out == NULL) {
-      fprintf(stderr, "Error creating output file %s\n", tmp_fname.c_str());
+      fprintf(stderr, "error: cannot create the temporary file %s\n", tmp_fname.c_str());
       exit(1);
     }
   }

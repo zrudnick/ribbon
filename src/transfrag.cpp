@@ -641,7 +641,7 @@ namespace ribbon {
     int32_t read_idx;
     int32_t mate_idx;
     float abundance; // the share of the fragment on this strand
-    // Raw / deduplicated count of the fragment (1 without --sq3)
+    // Raw / deduplicated count of the fragment (1 outside UMI mode)
     float raw_scale;
     uint32_t read_start;
     uint32_t read_end;
