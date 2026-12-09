@@ -8,6 +8,7 @@
 #include <unordered_set>
 #include <vector>
 #include <cmath>
+#include <cstdlib>
 #include "ribbon.h"
 #include "coverage.h"
 
@@ -26,7 +27,7 @@
 // Import globals from main program:
 
 extern int32_t min_transcript_len;      // minimum length for a transcript to be printed
-extern uint32_t splice_site_error;      // maximum allowed error at splice sites
+extern uint32_t max_contained_overhang; // see filter_overlapping_predictions
 extern float min_read_coverage;         // minimum read coverage per bundle bp for a multi-exon transcript
 extern float min_single_exon_coverage;  // minimum read coverage per bundle bp for a single-exon transcript
 extern float isoform_fraction;           // minimum coverage of a prediction as a fraction of the best one of its gene
@@ -50,11 +51,9 @@ namespace ribbon {
   // Poisson-binomial test over the cells, see single_exon_stands_out). With a
   // high background, "a read in the cell" would be expected in every cell and
   // the test could never pass. The fold is an effect size: with many cells the
-  // test alone keeps intronic hotspots that are only a few times denser than
-  // the intron (ribbon_data/benchmark/small_n/se_effect/README.md); 50 is the
-  // enrichment the earlier ratio rule asked for. The gap keeps most fragments
-  // of the exon itself out of the background. Most single exons that fail
-  // this are unspliced pre-mRNA inside introns (see
+  // test alone would keep intronic hotspots only a few times denser than the
+  // intron. The gap keeps most fragments of the exon itself out of the
+  // background. The test is aimed at unspliced pre-mRNA inside introns (see
   // drop_unsupported_single_exons).
   const double single_exon_alpha = 0.001;
   const double single_exon_min_fold = 50;
@@ -62,8 +61,8 @@ namespace ribbon {
   const int32_t single_exon_background_reach = 2000;
   // In UMI mode it also needs min_single_exon_umi_starts UMI molecules whose
   // read 1 starts within single_exon_start_window bp of its 5' end; with the
-  // invasion check (platform sq3), molecules marked as TSO strand invasion do not count
-  // (ribbon_data/benchmark/umi/tss/README.md, lead 3).
+  // invasion check (platform sq3), molecules marked as TSO strand invasion do
+  // not count.
   const float min_single_exon_umi_starts = 3;
   const int32_t single_exon_start_window = 25;
 
@@ -74,16 +73,13 @@ namespace ribbon {
   const int32_t umi_start_window = 100;
 
   // In UMI mode, on the mitochondrial chromosome (and on every chromosome with
-  // umi_start_piles_everywhere), a transcript starts where at least start_peak_min_molecules
-  // UMI molecules start within
+  // umi_start_piles_everywhere), a transcript starts where at least
+  // start_peak_min_molecules UMI molecules start within
   // start_peak_merge_len bp, coverage over start_peak_window bp after the pile
   // is at least start_peak_min_step times the coverage before it, and the pile
   // is at least start_peak_min_share of that coverage after (a new population
   // of molecules, not a few starts inside a transcript, such as TSO strand
-  // invasion). On real chrMT this finds 13 of the 15 mRNA / rRNA starts;
-  // genome-wide on Smart-seq3 it costs about 0.35 precision points without the
-  // invasion check and almost nothing with it (ribbon_data/benchmark/missed_isoforms/README.md);
-  // see find_start_peaks.
+  // invasion); see find_start_peaks.
   const double start_peak_min_molecules = 10;
   const int32_t start_peak_merge_len = 5;
   const int32_t start_peak_window = 50;
@@ -347,6 +343,38 @@ namespace ribbon {
     return (false);
   }
 
+  // Records on each single exon cut by coverage trimming the span of the kept
+  // pieces of the same untrimmed exon and strand, over all cells. Runs before
+  // merge_cell_copies, which keeps only one copy's start and end.
+  void record_piece_spans(PredictionList& predictions) {
+    using ExonKey = std::tuple<char, int32_t, int32_t>;
+    auto key_of = [](const CPrediction& p) {
+      return ExonKey(p.strand, p.untrimmed_start, p.untrimmed_end);
+    };
+    auto is_piece = [](const std::unique_ptr<CPrediction>& p) {
+      return p && count_of(p->exons) == 1 && p->untrimmed_start;
+    };
+
+    // The span of the flagged pieces of each untrimmed exon
+    std::map<ExonKey, std::pair<int32_t, int32_t>> span;
+    for (const auto& p : predictions) {
+      if (!is_piece(p) || !p->flag) continue;
+      int32_t start = p->exons[0].start, end = p->exons[0].end;
+      auto [it, added] = span.try_emplace(key_of(*p), start, end);
+      if (added) continue;
+      it->second.first = std::min(it->second.first, start);
+      it->second.second = std::max(it->second.second, end);
+    }
+
+    for (auto& p : predictions) {
+      if (!is_piece(p)) continue;
+      auto it = span.find(key_of(*p));
+      if (it == span.end()) continue;
+      p->piece_span_start = it->second.first;
+      p->piece_span_end = it->second.second;
+    }
+  }
+
   // Merges copies of the same prediction found in different cells: adds up
   // their coverages, keeps the coverage of each cell (cell_cov) and drops the
   // non-reference predictions that are too weak or too short.
@@ -409,6 +437,8 @@ namespace ribbon {
                   }
                 }
 
+                predictions[p]->add_untrimmed(predictions[m]->untrimmed_start,
+                                              predictions[m]->untrimmed_end);
                 // See note above on predictions[n]->cell >= 0
                 // A guide prediction m (cell -1) carries its cells' cell_cov.
                 for (int32_t c = 0; c < count_of(predictions[m]->cell_cov); c++) {
@@ -599,9 +629,10 @@ namespace ribbon {
                 }
               }
 
-              // Don't allow overhangs that are too big
-              if (abs(left_overhang) < (int32_t)splice_site_error
-                  && abs(right_overhang) < (int32_t)splice_site_error) {
+              // A prediction inside a better covered one is dropped unless
+              // its ends stick out by max_contained_overhang or more
+              if (abs(left_overhang) < (int32_t)max_contained_overhang
+                  && abs(right_overhang) < (int32_t)max_contained_overhang) {
                 // 3 = n1 included in n2;
                 if (ovl_code == 3
                     && coverage_order[i].max_cov < coverage_order[j].max_cov) {
@@ -932,12 +963,11 @@ namespace ribbon {
     return std::exp(log_first) * sum;
   }
 
-  // True if more cells reach their null read count inside the single-exon
-  // prediction p than chance explains (p < single_exon_alpha); the null is
-  // single_exon_min_fold x the background density beyond its ends.
-  bool single_exon_stands_out(const CellReadStarts& starts,
-                              const CPrediction& p) {
-    int32_t start = p.exons[0].start, end = p.exons[0].end;
+  // True if more cells reach their null read count inside [start, end] than
+  // chance explains (p < single_exon_alpha); the null is single_exon_min_fold
+  // x the background density beyond its ends.
+  bool single_exon_stands_out(const CellReadStarts& starts, int32_t start,
+                              int32_t end) {
     int32_t cells_inside = starts.cells_in(start, end);
     if (cells_inside == 0 || starts.total_depth <= 0) return false;
 
@@ -968,13 +998,31 @@ namespace ribbon {
     return poisson_binomial_tail(chance, cells_over_bar) < single_exon_alpha;
   }
 
+  // The region the background test compares with its surroundings for the
+  // single exon p: the exon coverage trimming cut it from, unless that exon
+  // starts or ends at a splice site of p's strand. Then it is the end exon of
+  // a spliced transcript, and the piece is tested alone.
+  std::pair<int32_t, int32_t> single_exon_test_region(const BundleData *bundle,
+                                                      const CPrediction& p) {
+    std::pair<int32_t, int32_t> piece = {p.exons[0].start, p.exons[0].end};
+    if (!p.untrimmed_start) return piece;
+    for (const auto& j : bundle->junction) {
+      if (!j || j->strand == 0) continue;
+      if (j->strand != p.strand && j->strand != '.') continue;
+      for (int32_t site : {(int32_t)j->start, (int32_t)j->end})
+        if (std::abs(site - p.untrimmed_start) <= 1
+            || std::abs(site - p.untrimmed_end) <= 1)
+          return piece;
+    }
+    return {p.untrimmed_start, p.untrimmed_end};
+  }
+
   // Drops the single-exon predictions that do not look like transcripts of
   // their own: those seen in no more cells than the reads around them explain
   // and, in UMI mode, those with too few UMI molecules starting at their 5'
   // end. Single exons with a guide are tested too: many annotated single exons
-  // are pseudogenes or retained introns (ribbon_data/benchmark/guides). On the
-  // real data most dropped ones are unspliced pre-mRNA inside introns
-  // (ribbon_data/benchmark/README.md).
+  // are pseudogenes or retained introns. The background test is aimed at
+  // unspliced pre-mRNA inside introns.
   void drop_unsupported_single_exons(BundleData *bundle) {
     PredictionList& predictions = bundle->predictions;
     bool any = false;
@@ -995,9 +1043,14 @@ namespace ribbon {
     // there it would compare a gene with its neighbours
     bool mitochondrial = is_mitochondrial(bundle->ref_seq);
 
+    // The widened single exons by strand and span, so that two pieces of
+    // the same exon that both pass are reported once
+    std::map<std::tuple<char, int32_t, int32_t>, CPrediction *> widened;
+
     for (auto& p : predictions) {
       if (!p->flag || count_of(p->exons) != 1) continue;
-      if (!mitochondrial && !single_exon_stands_out(starts, *p)) {
+      auto [start, end] = single_exon_test_region(bundle, *p);
+      if (!mitochondrial && !single_exon_stands_out(starts, start, end)) {
         p->flag = false;
         continue;
       }
@@ -1005,16 +1058,42 @@ namespace ribbon {
         int32_t five_prime = p->strand == '+' ? p->exons[0].start
                                               : p->exons[0].end;
         if (umi_starts[p->strand].count_near(five_prime,
-                single_exon_start_window) < min_single_exon_umi_starts)
+                single_exon_start_window) < min_single_exon_umi_starts) {
           p->flag = false;
+          continue;
+        }
       }
+
+      // A piece that passed as its untrimmed exon is reported over the kept
+      // pieces of that exon, not as one of them (on the mitochondrial genome
+      // nothing was tested as a whole: its pieces are its genes)
+      bool tested_whole = !mitochondrial && p->untrimmed_start
+          && start == p->untrimmed_start && end == p->untrimmed_end;
+      if (!tested_whole || !p->piece_span_start) continue;
+      p->exons[0].start = p->start = p->piece_span_start;
+      p->exons[0].end = p->end = p->piece_span_end;
+      p->tlen = p->end - p->start + 1;
+
+      // A second piece of the same exon adds the cells the first one lacks
+      // and is dropped
+      auto [it, added] = widened.try_emplace(
+          std::make_tuple(p->strand, p->piece_span_start, p->piece_span_end),
+          p.get());
+      if (added) continue;
+      CPrediction *kept = it->second;
+      for (size_t c = 0; c < p->cell_cov.size() && c < kept->cell_cov.size();
+           c++) {
+        if (p->cell_cov[c] && !kept->cell_cov[c]) kept->gene_no++;
+        kept->cell_cov[c] = std::max(kept->cell_cov[c], p->cell_cov[c]);
+      }
+      kept->cov = std::max(kept->cov, p->cov);
+      p->flag = false;
     }
   }
 
   // In UMI mode, drops the novel multi-exon predictions with too few UMI
-  // molecules starting at their 5' end (min_umi_start_molecules). On the real
-  // data most of them are fragments that start inside a later exon or far from
-  // any annotated start (ribbon_data/benchmark/umi/tss/README.md).
+  // molecules starting at their 5' end (min_umi_start_molecules): such
+  // predictions are typically fragments that start inside a later exon.
   void drop_predictions_without_umi_starts(BundleData *bundle) {
     if (!smartseq3 || !require_umi_starts) return;
     PredictionList& predictions = bundle->predictions;
@@ -1039,8 +1118,8 @@ namespace ribbon {
   // than min_junction_evidence distinct pieces of evidence over all cells: a
   // distinct read alignment (cell, start, end; identical copies are already
   // one read), and in UMI mode a UMI molecule (cell, UMI, strand) instead of
-  // its reads. Most junctions seen once are noise on the real data
-  // (ribbon_data/benchmark/umi/README.md, lead 4). Reference ones are kept.
+  // its reads, since junctions seen only once are mostly noise. Reference ones
+  // are kept.
   void drop_paths_with_weak_junctions(BundleData *bundle) {
     if (!require_junction_evidence) return;
     PredictionList& predictions = bundle->predictions;
@@ -1460,6 +1539,10 @@ namespace ribbon {
   void finalize_predictions(BundleData *bundle) {
     PredictionList& predictions = bundle->predictions;
     sort_by(predictions, compare_prediction_by_position);
+
+    // The single exons cut by coverage trimming learn the span of their kept
+    // pieces before the cells' copies are merged.
+    record_piece_spans(predictions);
 
     // Name the predictions that have a guide's intron chain, so that the
     // filters below can treat them as known transcripts.

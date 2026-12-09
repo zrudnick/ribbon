@@ -451,6 +451,10 @@ namespace ribbon {
                   return a.pos < b.pos;
                 });
 
+    // The pieces of the node, which all remember its extent before the split
+    int32_t untrimmed_start = graph_node->start;
+    std::vector<CGraphnode *> pieces{graph_node};
+
     // Split the node at each trim point and record its source or sink link.
     for (int32_t trim_i = 0; trim_i < count_of(trim_point); trim_i++)
       if (trim_point[trim_i].pos) {
@@ -460,6 +464,7 @@ namespace ribbon {
           CGraphnode *prev_node = graph_node;
           graph_node = add_graph_node(context, trim_point[trim_i].pos, new_end,
                                       node_count, pre_graph_segment);
+          pieces.push_back(graph_node);
           node_count++;
           // This node is the child of source
           context.source->child.push_back(graph_node->node_id);
@@ -481,7 +486,7 @@ namespace ribbon {
           graph_node->parent.push_back(prev_node->node_id);
           // The link between the two halves has abundance 0: reads that span
           // the split make their own transfrag. StringTie gives it 1.0 (and 1.0
-          // more to the source/sink link); we tested it, no difference
+          // more to the source/sink link)
           pending_transfrags.push_back({float(prev_node->node_id),
                                         float(graph_node->node_id), 0.0f});
           // COUNT 2 EDGES HERE
@@ -491,6 +496,7 @@ namespace ribbon {
           CGraphnode *prev_node = graph_node;
           graph_node = add_graph_node(context, trim_point[trim_i].pos + 1,
                                       new_end, node_count, pre_graph_segment);
+          pieces.push_back(graph_node);
           node_count++;
           // This node is the child of previous node
           prev_node->child.push_back(graph_node->node_id);
@@ -516,7 +522,7 @@ namespace ribbon {
           }
           // The link between the two halves has abundance 0: reads that span
           // the split make their own transfrag. StringTie gives it 1.0 (and 1.0
-          // more to the source/sink link); we tested it, no difference
+          // more to the source/sink link)
           pending_transfrags.push_back({float(prev_node->node_id),
                                         float(graph_node->node_id), 0.0f});
           // COUNT 2 EDGES HERE
@@ -524,6 +530,11 @@ namespace ribbon {
         }
       }
 
+    if (count_of(pieces) > 1)
+      for (CGraphnode *piece : pieces) {
+        piece->untrimmed_start = untrimmed_start;
+        piece->untrimmed_end = new_end;
+      }
     return (graph_node);
   }
 

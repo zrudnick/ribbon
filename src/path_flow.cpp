@@ -272,6 +272,26 @@ namespace ribbon {
     return (false);
   }
 
+  // For a single-exon path: the extent of its exon before coverage trimming,
+  // the union of the exon and its trimmed nodes' extents ({0, 0} if no node
+  // was trimmed).
+  std::pair<int32_t, int32_t> untrimmed_extent(const FlowContext& context,
+                                               const std::vector<int32_t>& path,
+                                               int32_t first_node_idx,
+                                               const GSeg& exon) {
+    bool trimmed = false;
+    int32_t start = exon.start, end = exon.end;
+    for (int32_t i = first_node_idx; i < count_of(path) - 1; i++) {
+      const CGraphnode *node = context.graph.nodes[path[i]].get();
+      if (!node->untrimmed_start) continue;
+      trimmed = true;
+      start = std::min(start, node->untrimmed_start);
+      end = std::max(end, node->untrimmed_end);
+    }
+    if (!trimmed) return {0, 0};
+    return {start, end};
+  }
+
   // Turns path (source to sink) into a prediction in predictions: exons are the
   // runs of adjacent nodes, with the flow's coverage. Merges copies from
   // other cells. Returns the coverage stored, or 0.
@@ -371,6 +391,11 @@ namespace ribbon {
     if (len) cov /= len;
     if (len) raw_cov /= len;
 
+    // A single exon remembers the exon it was cut from by coverage trimming
+    std::pair<int32_t, int32_t> untrimmed = {0, 0};
+    if (count_of(exons) == 1)
+      untrimmed = untrimmed_extent(context, path, first_node_idx, exons[0]);
+
     // Store the transcript if it has coverage and is at least
     // min_transcript_len long.
     if (cov && len >= min_transcript_len) {
@@ -387,6 +412,7 @@ namespace ribbon {
           // Check if this prediction is equal or included in a previous one
           double old_cov = predictions[p]->cov;
           if (merge_if_equal_prediction(predictions[p].get(), exons, exon_cov)) {
+            predictions[p]->add_untrimmed(untrimmed.first, untrimmed.second);
             // The merged raw ratio: the mean of both, weighted by coverage
             double added_cov = predictions[p]->cov - old_cov;
             if (added_cov > 0 && cov > 0)
@@ -407,6 +433,8 @@ namespace ribbon {
         p->exons = exons;
         p->exon_cov = exon_cov;
         p->path_nodes = path;
+        p->untrimmed_start = untrimmed.first;
+        p->untrimmed_end = untrimmed.second;
         if (cov > 0) p->raw_ratio = raw_cov / cov;
 
         predictions.push_back(std::move(p));

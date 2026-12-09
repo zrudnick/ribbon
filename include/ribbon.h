@@ -651,6 +651,21 @@ namespace ribbon {
     // The graph path (node ids) the prediction came from, kept until the
     // graph's cells are done (see drop_shadowed_paths)
     std::vector<int32_t> path_nodes;
+    // For a single exon cut from a longer exon by coverage trimming: the
+    // extent of that exon, which the background test uses (0 otherwise)
+    int32_t untrimmed_start = 0;
+    int32_t untrimmed_end = 0;
+    // Adds a merged copy's untrimmed extent (the union; 0 means none)
+    void add_untrimmed(int32_t start, int32_t end) {
+      if (!start) return;
+      untrimmed_start = untrimmed_start ? std::min(untrimmed_start, start)
+                                        : start;
+      untrimmed_end = std::max(untrimmed_end, end);
+    }
+    // The span of the kept single-exon pieces of the same untrimmed exon; a
+    // piece that passes the tests is reported over it (0 if none)
+    int32_t piece_span_start = 0;
+    int32_t piece_span_end = 0;
     // Coverage before PCR copies were folded, divided by cov (1 outside UMI
     // mode)
     float raw_ratio = 1;
@@ -735,7 +750,6 @@ namespace ribbon {
     std::vector<double> cell_fragment_bases;
 
     std::string ref_seq; // reference sequence name
-    char *gseq; // actual genomic sequence for the bundle
     // With the invasion check: the bundle's genomic sequence, upper case, for
     // the strand-invasion check only (see is_tso_strand_invasion); NULL
     // otherwise
@@ -753,7 +767,7 @@ namespace ribbon {
     BundleData()
         : idx(0), start(0), end(0), num_reads(0),
           num_fragments(0), frag_len(0), sum_cov(0), ref_seq(),
-          gseq(NULL), tso_gseq(NULL), reads(), junction(),
+          tso_gseq(NULL), reads(), junction(),
           predictions(), counts(), cell_name() {
       for (char strand : {'-', '.', '+'}) bp_coverage[strand].reserve(4096);
     }
@@ -851,7 +865,6 @@ namespace ribbon {
       cell_placed_fragments.clear();
       cell_fragment_bases.clear();
       counts.reset();
-      GFREE(gseq);
       GFREE(tso_gseq);
     }
 
@@ -1017,6 +1030,10 @@ namespace ribbon {
     std::vector<float> cell_cov_raw;
     std::vector<int32_t> child;
     std::vector<int32_t> parent;
+    // The extent of the node before coverage trimming split it into pieces
+    // (0 if it was not split)
+    int32_t untrimmed_start = 0;
+    int32_t untrimmed_end = 0;
     // The nodes and edges that can be reached from this node going toward
     // the sink (child) or toward the source (parent)
     BitVec child_reachable_bits;

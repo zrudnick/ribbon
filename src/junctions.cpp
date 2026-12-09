@@ -3,7 +3,9 @@
 
 // Anchor length for junction to be considered well supported
 extern uint32_t junction_support;
-extern uint32_t splice_site_error;
+// How far (bp) from a poorly supported junction to look for a better
+// supported one to replace it
+extern uint32_t junction_redirect_window;
 // Number of reads needed to support a particular junction
 extern int32_t min_junction_coverage;
 
@@ -178,8 +180,7 @@ namespace ribbon {
     // coverage inside the intron stays high next to the junction.
     if (junc->effective_n_reads_good() >= 0 && !junc->rejected) {
       // Threshold for bad junctions is higher. We do not reject short
-      // junctions here: a 100 bp minimum removed real 85-90 bp introns on the
-      // simulated cells.
+      // junctions here: real introns can be shorter than 100 bp.
       if (junc->effective_n_reads_good() < 1.25 * min_junction_coverage) {
         junc->rejected = true;
       } else { // check for coverage support of junction
@@ -209,7 +210,7 @@ namespace ribbon {
     // An unreliable junction can still take over if it is close, better
     // supported than the junction chosen so far and than junc.
     auto is_better_alternative = [&](const CJunction *x, uint32_t distance) {
-      return side_support(x) > support && distance < splice_site_error
+      return side_support(x) > support && distance < junction_redirect_window
           && side_support(x) * tolerance > side_support(junc);
     };
 
@@ -276,39 +277,16 @@ namespace ribbon {
     }
   }
 
-  // True if the splice donor of an intron that starts after the exon base at
-  // site (an index into the genomic sequence) is on this strand: GT or GC on
-  // the positive strand, CT (the reverse complement of AG) on the negative one.
-  bool has_donor_motif(const char *gseq, uint32_t site, char strand) {
-    char first = tolower(gseq[site + 1]);
-    char second = tolower(gseq[site + 2]);
-    if (strand == '+') return first == 'g' && (second == 't' || second == 'c');
-    return first == 'c' && second == 't';
-  }
-
-  // True if the splice acceptor of an intron that ends at the exon base at
-  // site (an index into the genomic sequence) is on this strand: AG on the
-  // positive strand, AC or GC (the reverse complements of GT and GC) on the
-  // negative one.
-  bool has_acceptor_motif(const char *gseq, uint32_t site, char strand) {
-    char before = tolower(gseq[site - 2]);
-    char last = tolower(gseq[site - 1]);
-    if (strand == '+') return before == 'a' && last == 'g';
-    return last == 'c' && (before == 'a' || before == 'g');
-  }
-
   // Ends the run of junctions of list that share a start (or an end, if
-  // by_end) and precede index i: weak junctions without the splice consensus
-  // lose their strand, the others get the support summed over the run.
+  // by_end) and precede index i: its stranded junctions get the support
+  // summed over the run.
   template <class JunctionPtrList>
   void close_junction_run(JunctionPtrList& list, int32_t i, bool by_end,
-                          uint32_t run_position, char consensus,
+                          uint32_t run_position,
                           const PerStrand<double>& support) {
     for (int32_t j = i - 1; j >= 0; j--) {
       CJunction *junction = &*list[j];
       if ((by_end ? junction->end : junction->start) != run_position) break;
-      if (!junction->guide_match && !consensus
-          && junction->n_reads_good < DROP / ERROR_PERC) junction->strand = '.';
       if (junction->strand != '.') {
         (by_end ? junction->right_support : junction->left_support)
             = support[junction->strand];
@@ -329,14 +307,12 @@ namespace ribbon {
 
     // Walk the junctions in start order and, in parallel, in end order: when a
     // new start (end) begins, the previous run gets its summed left (right)
-    // support and we set the splice-site consensus.
+    // support.
     uint32_t run_start = 0;
     uint32_t run_end = 0;
     PerStrand<double> left_support; // the sums of the junctions of each strand
     PerStrand<double> right_support;
     bool has_bad_junctions = false;
-    char left_consensus = -1;
-    char right_consensus = -1;
     for (int32_t i = 0; i < count_of(junction); i++) {
       // Remember whether some stranded junction is only supported by bad reads.
       if ((!has_bad_junctions) && junction[i]->strand != '.'
@@ -348,9 +324,8 @@ namespace ribbon {
       if (junction[i]->start != run_start) { // new junction starting at i
 
         // Close the previous run of junctions with the same start: they get
-        // the summed support; weak non-consensus ones lose their strand.
-        close_junction_run(junction, i, false, run_start, left_consensus,
-                           left_support);
+        // the summed support.
+        close_junction_run(junction, i, false, run_start, left_support);
 
         // Unstrand the weaker of two identical junctions on different strands.
         int32_t j = i + 1; // check if there is the same junction further ahead
@@ -371,7 +346,7 @@ namespace ribbon {
             j++;
           }
 
-        // Start the sums of the new run and set its splice-site consensus.
+        // Start the sums of the new run.
         left_support['-'] = 0;
         left_support['+'] = 0;
         // We might have deleted the i junction above
@@ -379,11 +354,6 @@ namespace ribbon {
           left_support[junction[i]->strand]
               = junction[i]->left_support;
         run_start = junction[i]->start;
-
-        if (bundle->gseq && junction[i]->strand != '.') {
-          left_consensus = has_donor_motif(bundle->gseq,
-              junction[i]->start - ref_start, junction[i]->strand);
-        }
       } else if (junction[i]->strand != '.')
         left_support[junction[i]->strand]
             += junction[i]->left_support;
@@ -393,7 +363,7 @@ namespace ribbon {
       CJunction *end_junction = state.end_sorted_junctions[i];
       if (end_junction->end != run_end) {
         close_junction_run(state.end_sorted_junctions, i, true, run_end,
-                           right_consensus, right_support);
+                           right_support);
         // We do not check here for possible missalignments
         right_support['-'] = 0;
         right_support['+'] = 0;
@@ -401,11 +371,6 @@ namespace ribbon {
           right_support[end_junction->strand]
               = end_junction->right_support;
         run_end = end_junction->end;
-
-        if (bundle->gseq && end_junction->strand != '.') {
-          right_consensus = has_acceptor_motif(bundle->gseq,
-              end_junction->end - ref_start, end_junction->strand);
-        }
       } else if (end_junction->strand != '.') {
         right_support[end_junction->strand]
             += end_junction->right_support;

@@ -3,7 +3,10 @@
 #include <map>
 #include <tuple>
 
-extern float multi_read_frac;
+// -S: a bundle with more than this share of its coverage from multi-hit
+// reads (NH > 1) is mostly repeats and is not assembled
+extern float max_multi_read_share;
+
 // minimum number for a transcript to be printed
 extern int32_t min_transcript_len;
 // See drop_shadowed_paths in flow.cpp (off with --keep-shadowed-paths)
@@ -68,7 +71,7 @@ namespace ribbon {
       bool has_coverage = neutral_pre_graph->cov;
       bool has_few_multi_reads = has_coverage
           && (neutral_pre_graph->multi / neutral_pre_graph->cov)
-                 <= multi_read_frac * (1 - ERROR_PERC);
+                 <= max_multi_read_share;
       if (has_coverage && has_few_multi_reads) {
         // The pre-graph might contain multiple fragments of a transcript but
         // since we
@@ -125,7 +128,7 @@ namespace ribbon {
   static bool is_pre_graph_worth_processing(const PreGraph& pre_graph) {
     if (!pre_graph.cov) return false;
     bool has_few_multi_reads
-        = (pre_graph.multi / pre_graph.cov) <= multi_read_frac;
+        = (pre_graph.multi / pre_graph.cov) <= max_multi_read_share;
     bool is_long_enough = pre_graph.len >= min_transcript_len;
     return has_few_multi_reads && is_long_enough;
   }

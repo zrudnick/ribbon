@@ -35,12 +35,12 @@ FILE *f_out = NULL;
 
 bool guided = false;
 bool trim_by_coverage = true;
-// --platform (see choose_platform in read_input.cpp): auto, none, sq3 or sq3x
+// --library (see choose_platform in read_input.cpp): auto, none, sq3 or sq3x
 std::string platform = "auto";
 // UMI mode (platform sq3 or sq3x): read 1 with a UMI starts at the 5' end of
 // its molecule and has the orientation of the transcript
 bool smartseq3 = false;
-// Platform sq3 with --genome: UMI molecules that look like TSO strand invasion
+// Platform sq3 with --fasta: UMI molecules that look like TSO strand invasion
 // do not count as transcript starts (is_tso_strand_invasion in predictions.cpp)
 bool tso_invasion_check = false;
 // Piles of UMI molecule starts can start transcripts on every chromosome, not
@@ -84,9 +84,12 @@ int32_t min_transcript_len = 200;
 // Anchor length for junction to be considered well supported (a shorter
 // anchor might be worth trying)
 uint32_t junction_support = 10;
-// -E: how far (bp) from a poorly supported junction to look for a better
-// supported one to replace it
-uint32_t splice_site_error = 25;
+// --junction-redirect-window: how far (bp) from a poorly supported junction
+// to look for a better supported one to replace it
+uint32_t junction_redirect_window = 25;
+// --max-contained-overhang: a prediction inside a better covered one whose
+// ends stick out by less than this (bp) is dropped
+uint32_t max_contained_overhang = 25;
 
 // Minimum read coverage per bundle bp for a novel multi-exon transcript (-c;
 // reference ones need min_reference_coverage, see drop_weak_predictions)
@@ -94,12 +97,13 @@ float min_read_coverage = 3;
 // Minimum per-base read coverage a single-exon transcript needs to be trusted
 // as real rather than noise
 float min_single_exon_coverage = 5;
-// Reads at what distance should be considered part of separate bundles
-uint32_t min_bundle_distance = 50;
+// -g: groups of reads closer than this (bp) are merged into one bundle
+uint32_t min_bundle_distance = 100;
 // Distance threshold to detect polymerase run-off artifacts
 uint32_t runoff_distance = 200;
-// Fraction of bundle allowed to be covered by multi-hit reads paper uses 1
-float multi_read_frac = 1;
+// -S: a bundle with more than this share of its coverage from multi-hit
+// reads (NH > 1) is mostly repeats and is not assembled
+float max_multi_read_share = 0.9;
 int32_t allowed_nodes = 1000;
 
 // Number of reads needed to support a particular junction
@@ -144,16 +148,14 @@ int32_t n_ref_guides = 0;
 std::unordered_set<std::string> excluded_seqs;
 
 int32_t n_threads = 1;
+// --fasta: the genome used to choose the platform and to recognize TSO strand
+// invasion (choose_platform, is_tso_strand_invasion)
 std::unique_ptr<GFastaDb> g_fasta;
-// --genome: the genome used to choose the platform and to recognize TSO strand
-// invasion (choose_platform, is_tso_strand_invasion), apart from -S so that it
-// does not turn on the splice-motif checks
-std::unique_ptr<GFastaDb> g_genome_fasta;
 std::string guide_gff; // -G option
 std::string out_fname;
 std::string out_dir;
 std::string tmp_path;
-std::string cram_ref; // reference genome FASTA for CRAM input
+std::string cram_ref; // reference genome FASTA for CRAM input (--cram-ref, else --fasta)
 std::string tmp_fname;
 // Full command line, echoed in verbose log and output header
 std::string cmd_line;
@@ -426,22 +428,9 @@ namespace ribbon {
         if (count_of(bundle->reads) > 0) { // process reads in previous bundle
 
           bundle->get_ready(curr_start, curr_end);
-          if (g_fasta) { // genomic sequence data requested
-            GFaSeqGet *fa_seq = g_fasta->fetch(bundle->ref_seq.c_str());
-            if (fa_seq == NULL) {
-              log_error("no sequence for %s in the genome FASTA",
-                        bundle->ref_seq.c_str());
-              input_error = true;
-              break;
-            }
-            bundle->gseq = fa_seq->copyRange(bundle->start, bundle->end, false,
-                                            true);
-          }
-          // The same sequence for the strand-invasion check
+          // The bundle's genomic sequence for the strand-invasion check
           if (tso_invasion_check) {
-            GFastaDb *genome = g_genome_fasta ? g_genome_fasta.get()
-                                              : g_fasta.get();
-            GFaSeqGet *fa_seq = genome->fetch(bundle->ref_seq.c_str());
+            GFaSeqGet *fa_seq = g_fasta->fetch(bundle->ref_seq.c_str());
             if (fa_seq == NULL) {
               log_error("no sequence for %s in the genome FASTA",
                         bundle->ref_seq.c_str());
@@ -626,7 +615,7 @@ namespace ribbon {
       fprintf(stderr, "[ribbon] command line: %s\n", cmd_line.c_str());
     }
 
-    // Choose the platform rules, from a sample of the reads with --platform auto.
+    // Choose the platform rules, from a sample of the reads with --library auto.
     if (!choose_platform(in_files)) return 1;
 
     // Register the input files.
@@ -793,7 +782,6 @@ namespace ribbon {
     io->stop(); // close all BAM files
     io.reset();
     g_fasta.reset();
-    g_genome_fasta.reset();
 
     // Stop after an input error (process_reads printed it), without output.
     if (!reads_ok) {

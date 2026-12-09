@@ -11,7 +11,6 @@ extern bool smartseq3;
 extern std::string platform;
 extern bool tso_invasion_check;
 extern bool umi_start_piles_everywhere;
-extern std::unique_ptr<GFastaDb> g_genome_fasta;
 extern std::unique_ptr<GFastaDb> g_fasta;
 extern std::string cram_ref;
 extern bool fr_strand;
@@ -437,9 +436,7 @@ namespace ribbon {
         else if (brec.clipR
                  && reads[read_idx]->segs.back().len() < junction_support
                  + brec.clipR) mismatch = true;
-        // This line was not initially present in vs1 or vs3 but we noticed it
-        // doesn't do any difference in real data, so far it only helped with
-        // the SR in simulation -> we might want to take it out
+        // Or a mismatch, deletion or insertion near an exon boundary
         else if (mismatch_anchor(reads[read_idx].get(), brec.tag_str("MD"),
                                  curr_start, brec.get_b())) mismatch = true;
       }
@@ -538,21 +535,19 @@ namespace ribbon {
     return sample;
   }
 
-  // Sets the rules of the platform (--platform): UMI mode (smartseq3), the
+  // Sets the rules of the platform (--library): UMI mode (smartseq3), the
   // TSO-invasion check and the UMI start piles on every chromosome. With auto
   // the platform is chosen from a sample of the reads (sample_reads): no UMI
   // reads -> none; UMI reads whose 5' ends have GGG upstream more than
   // invasion_fold times as often as 20 bp further up -> sq3 (Smart-seq3, whose
-  // TSO invades); otherwise sq3x (Smart-seq3xpress). On HEK293T Smart-seq3,
-  // chr21: 27.7% of molecules against 2.0% of random positions; Jurkat
-  // Smart-seq3xpress: 2.0% against 2.0%. Without a genome, or with too few
-  // molecules to tell, UMI reads get the sq3 rules without the check (the
-  // invasion piles then only start transcripts on the mitochondrial
+  // TSO invades); otherwise sq3x (Smart-seq3xpress). Without a genome, or with
+  // too few molecules to tell, UMI reads get the sq3 rules without the check
+  // (the invasion piles then only start transcripts on the mitochondrial
   // chromosome). Returns false (after a message) if the choice is impossible.
   bool choose_platform(const std::vector<std::string>& in_files) {
     const double invasion_fold = 3;
     const int64_t min_molecules = 2000;
-    GFastaDb *genome = g_genome_fasta ? g_genome_fasta.get() : g_fasta.get();
+    GFastaDb *genome = g_fasta.get();
     std::string reason;
 
     // The input files must exist before we sample them (FileIO::add checks
@@ -565,7 +560,7 @@ namespace ribbon {
     if (platform == "auto") {
       for (const std::string& file : in_files)
         if (file == "-") {
-          log_error("with input from stdin, give --platform (auto reads a "
+          log_error("with input from stdin, give --library (auto reads a "
                     "sample of the input first)");
           return false;
         }
@@ -589,7 +584,7 @@ namespace ribbon {
         reason = buf;
         if (!genome) {
           platform = "sq3";
-          reason += "; no --genome to look for TSO strand invasion: sq3 "
+          reason += "; no --fasta to look for TSO strand invasion: sq3 "
                     "rules without the invasion check";
         } else if (sample.molecules < min_molecules) {
           platform = "sq3";
@@ -609,10 +604,11 @@ namespace ribbon {
     tso_invasion_check = platform == "sq3" && genome != NULL;
     umi_start_piles_everywhere = platform == "sq3x" || tso_invasion_check;
     if (platform == "sq3" && !genome && reason.empty()) // auto says why
-      log_warning("platform sq3 without --genome: no TSO strand-invasion "
-                  "check");
-    // Always printed, also with --quiet: the platform changes the results
-    fprintf(stderr, "[ribbon] platform %s%s%s%s\n", platform.c_str(),
+      log_warning("library protocol sq3 without --fasta: no TSO "
+                  "strand-invasion check");
+    // Always printed, also with --quiet: the library protocol changes the
+    // results
+    fprintf(stderr, "[ribbon] library protocol %s%s%s%s\n", platform.c_str(),
             reason.empty() ? "" : " (", reason.c_str(),
             reason.empty() ? "" : ")");
     return true;
