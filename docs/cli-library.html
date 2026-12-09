@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — library</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Library</h1>
+  <p class="subtitle">Which protocol made the reads, and what that changes.</p>
+
+  <div class="option" id="library">
+    <h3><code>-l, --library &lt;auto|none|sq3|sq3x&gt;</code></h3>
+    <p class="meta">default: auto</p>
+    <p>The library protocol:</p>
+    <table>
+      <tr><th>value</th><th>protocol</th><th>what changes</th></tr>
+      <tr><td><code>none</code></td><td>no UMIs (e.g. Smart-seq2)</td><td>every read counts</td></tr>
+      <tr><td><code>sq3</code></td><td>Smart-seq3</td><td>UMI reads mark the 5&prime; end and the strand of their
+        molecule; PCR copies count once; with <code>--fasta</code>, an extra check that improves
+        accuracy</td></tr>
+      <tr><td><code>sq3x</code></td><td>Smart-seq3xpress</td><td>as <code>sq3</code>; the extra check is
+        not needed, because of the redesigned template-switching oligo</td></tr>
+      <tr><td><code>auto</code></td><td colspan="2">chosen from a sample of the reads: no UMIs
+        (<code>UB</code> tags) means <code>none</code>; with UMIs and <code>--fasta</code>,
+        <code>sq3</code> or <code>sq3x</code> from the sequence before the 5&prime; ends of UMI
+        reads</td></tr>
+    </table>
+    <p>
+      ribbon always prints its choice, for example <code>[ribbon] library protocol sq3</code>.
+      With UMIs but no <code>--fasta</code>, ribbon cannot tell the two apart and uses the
+      <code>sq3</code> rules without the extra check; for Smart-seq3xpress, set
+      <code>-l sq3x</code>.
+    </p>
+  </div>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>

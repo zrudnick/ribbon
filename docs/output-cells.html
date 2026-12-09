@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — per-cell GTFs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Per-cell GTFs</h1>
+  <p class="subtitle">One GTF per cell, with <code>-d</code>.</p>
+
+  <p>
+    With <a href="cli-output.html#demultiplex"><code>-d, --demultiplex</code></a>, ribbon
+    also writes <code>demultiplexed/&lt;barcode&gt;.gtf</code> next to the output GTF, one
+    file per cell. A cell's file has the transcripts expressed in that cell, with the same
+    IDs as in the assembled GTF, and the cell's own values:
+  </p>
+  <pre><code>1  ribbon  transcript  1013493  1014540  1000  +  .  gene_id "RBN.1"; transcript_id "RBN.1.1";
+   cov "2.992342"; molecules "5.000"; FPKM "362.768573"; TPM "893.076708";</code></pre>
+  <table>
+    <tr><th>attribute</th><th>meaning</th></tr>
+    <tr><td><code>cov</code></td><td>the transcript's coverage in this cell</td></tr>
+    <tr><td><code>molecules</code></td><td>with UMIs: UMI molecules of this cell at the 5&prime; end</td></tr>
+    <tr><td><code>FPKM</code>, <code>TPM</code></td><td>abundance in this cell, over the transcripts reported for it</td></tr>
+  </table>
+  <p>With <code>-G</code>, <code>reference_id</code> and <code>ref_gene_id</code> are kept too.</p>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>

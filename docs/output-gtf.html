@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — assembled GTF</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Assembled GTF</h1>
+  <p class="subtitle">What ribbon writes to the <code>-o</code> file.</p>
+
+  <p>
+    The output is a GTF file with one <code>transcript</code> line per assembled transcript,
+    followed by its <code>exon</code> lines. The first lines are comments with the command
+    line and the version. Each transcript is reported once for the whole dataset, with its
+    coverage in every cell where it is expressed.
+  </p>
+  <pre><code>1  ribbon  transcript  1013493  1014540  1000  +  .  gene_id "RBN.1"; transcript_id "RBN.1.1";
+   cov "125.288"; raw_cov "233.228"; molecules "232.000"; cell "GTGGACAAGTCCGTGGCCTT:0.470765"; ...
+   no_cells "66"; FPKM "171.429491"; TPM "351.535023";
+1  ribbon  exon  1013493  1013576  1000  +  .  gene_id "RBN.1"; transcript_id "RBN.1.1"; exon_number "1";</code></pre>
+
+  <h2 id="attributes">Transcript attributes</h2>
+  <table>
+    <tr><th>attribute</th><th>meaning</th></tr>
+    <tr><td><code>gene_id</code>, <code>transcript_id</code></td><td>ribbon's IDs (prefix set by <a href="cli-output.html#name"><code>-n</code></a>)</td></tr>
+    <tr><td><code>reference_id</code>, <code>ref_gene_id</code></td><td>with <code>-G</code>: the reference transcript with the same intron chain, and its gene</td></tr>
+    <tr><td><code>cov</code></td><td>coverage (reads per bp) over all cells; with UMIs, PCR copies count once</td></tr>
+    <tr><td><code>raw_cov</code></td><td>with UMIs: the coverage counting every PCR copy</td></tr>
+    <tr><td><code>molecules</code></td><td>with UMIs: UMI molecules that start at the transcript's 5&prime; end</td></tr>
+    <tr><td><code>cell</code></td><td>one per cell that expresses the transcript: <code>barcode:coverage</code></td></tr>
+    <tr><td><code>no_cells</code></td><td>the number of cells with the transcript</td></tr>
+    <tr><td><code>cell_molecules</code></td><td>with UMIs: <code>barcode:molecules</code> per cell</td></tr>
+    <tr><td><code>cell_quant_cov</code></td><td>with <code>-Q</code>: the coverage of each cell used for its read counts</td></tr>
+    <tr><td><code>FPKM</code>, <code>TPM</code></td><td>abundance over all cells</td></tr>
+  </table>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>

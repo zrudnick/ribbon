@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — output options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Output options</h1>
+  <p class="subtitle">Where ribbon writes, and what else it writes.</p>
+
+  <div class="option" id="out">
+    <h3><code>-o, --out &lt;file&gt;</code></h3>
+    <p class="meta">default: standard output</p>
+    <p>
+      The assembled transcripts, as a GTF file (<a href="output-gtf.html">Assembled GTF</a>).
+      The directories of <code>-d</code> and <code>-Q</code> are created next to it.
+    </p>
+  </div>
+
+  <div class="option" id="name">
+    <h3><code>-n, --name &lt;prefix&gt;</code></h3>
+    <p class="meta">default: RBN</p>
+    <p>
+      The prefix of gene and transcript IDs (<code>RBN.1</code>, <code>RBN.1.1</code>, ...).
+    </p>
+  </div>
+
+  <div class="option" id="demultiplex">
+    <h3><code>-d, --demultiplex</code></h3>
+    <p>
+      Also writes one GTF per cell, <code>demultiplexed/&lt;barcode&gt;.gtf</code>, with that
+      cell's transcripts and their coverage, FPKM and TPM in the cell
+      (<a href="output-cells.html">Per-cell GTFs</a>).
+    </p>
+  </div>
+
+  <div class="option" id="quant">
+    <h3><code>-Q, --quant</code></h3>
+    <p>
+      Also writes read counts per transcript, one table per cell and one for all cells, in
+      <code>quant/</code> (<a href="output-quant.html">Quantification tables</a>).
+    </p>
+  </div>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — quantification tables</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Quantification tables</h1>
+  <p class="subtitle">Read counts per transcript and cell, with <code>-Q</code>.</p>
+
+  <p>
+    With <a href="cli-output.html#quant"><code>-Q, --quant</code></a>, ribbon writes
+    <code>quant/&lt;barcode&gt;.quant</code> for each cell and <code>quant/pooled.quant</code>
+    for all cells together, next to the output GTF. The first three columns are those of
+    <a href="https://github.com/COMBINE-lab/oarfish">oarfish</a>, so tools that read oarfish
+    tables can read these.
+  </p>
+  <pre><code>tname    len   num_reads  tpm         cov       molecules
+RBN.7.1  477   3.529274   495.830287  2.201258  2.000
+RBN.8.1  780   5.035098   432.592868  1.920513  1.000</code></pre>
+  <table>
+    <tr><th>column</th><th>meaning</th></tr>
+    <tr><td><code>tname</code></td><td>the reference transcript it matches (with <code>-G</code>), else ribbon's transcript ID; rows with the same name are summed</td></tr>
+    <tr><td><code>len</code></td><td>transcript length (bp)</td></tr>
+    <tr><td><code>num_reads</code></td><td>estimated reads: coverage &times; length / the cell's mean aligned bases per fragment</td></tr>
+    <tr><td><code>tpm</code></td><td>transcripts per million</td></tr>
+    <tr><td><code>cov</code></td><td>coverage (reads per bp)</td></tr>
+    <tr><td><code>molecules</code></td><td>with UMIs: UMI molecules at the 5&prime; end</td></tr>
+  </table>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>

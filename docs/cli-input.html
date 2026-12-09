@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — input</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Input</h1>
+  <p class="subtitle">The alignments, the genome and the reference annotation.</p>
+
+  <pre><code>ribbon &lt;in.bam&gt;... [options]</code></pre>
+
+  <div class="option" id="in-bam">
+    <h3><code>&lt;in.bam&gt;...</code></h3>
+    <p class="meta">positional, required</p>
+    <p>
+      One or more alignment files (BAM or CRAM), or <code>-</code> to read from standard
+      input. Each file must be sorted by coordinate, and all files must list the
+      chromosomes in the same order. A cell is identified by the <code>BC</code> tag of its
+      reads, not by its file: one file can hold many cells, and one cell's reads can be
+      spread over several files. Alignments without a <code>BC</code> tag are skipped,
+      with a warning.
+    </p>
+  </div>
+
+  <div class="option" id="fasta">
+    <h3><code>-f, --fasta &lt;file&gt;</code></h3>
+    <p>
+      The genome sequence (FASTA). Give it with Smart-seq3 data: it improves accuracy.
+      Smart-seq3xpress does not need it, because its redesigned template-switching oligo
+      avoids the artifact the genome is used to catch. With <code>--library auto</code>
+      it also lets ribbon tell Smart-seq3 from Smart-seq3xpress. It is also the reference
+      for CRAM input.
+    </p>
+  </div>
+
+  <div class="option" id="guide">
+    <h3><code>-G, --guide &lt;file&gt;</code></h3>
+    <p>
+      A reference annotation (GTF or GFF). ribbon still assembles de novo; an assembled
+      transcript with the same intron chain as a reference transcript is named after it
+      (<code>reference_id</code> in the <a href="output-gtf.html">output</a>). The
+      chromosome names must match those in the alignments.
+    </p>
+  </div>
+
+  <div class="option" id="cram-ref">
+    <h3><code>-C, --cram-ref &lt;file&gt;</code></h3>
+    <p>
+      The reference genome (FASTA) for CRAM input, if it is not the <code>--fasta</code> genome.
+    </p>
+  </div>
+
+  <div class="option" id="exclude">
+    <h3><code>-x, --exclude &lt;names&gt;</code></h3>
+    <p>
+      Chromosomes to skip, comma-separated, spelled as in the alignments. Their reads are
+      ignored and nothing is assembled there.
+    </p>
+  </div>
+
+  <div class="option" id="mito">
+    <h3><code>-M, --mito &lt;name&gt;</code></h3>
+    <p>
+      The name of the mitochondrial chromosome, if it is not one of the usual names
+      (<code>MT</code>, <code>chrM</code>, <code>chrMT</code>, <code>M</code>, ...).
+      Mitochondrial genes are transcribed polycistronically and get their own rules.
+    </p>
+  </div>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>

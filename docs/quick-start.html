@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — quick start</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Quick start</h1>
+  <p class="subtitle">From aligned reads to transcripts in every cell.</p>
+
+  <h2>1. Align the reads</h2>
+  <p>
+    ribbon needs reads aligned to the genome with a spliced aligner, in coordinate-sorted
+    BAM (or CRAM) files, with each read's cell barcode in its <code>BC</code> tag and, for
+    Smart-seq3, its UMI in the <code>UB</code> tag.
+    <a href="https://github.com/sdparekh/zUMIs">zUMIs</a> writes such a BAM; with other
+    pipelines, add the tags yourself. The reads of all cells can be in one file or spread
+    over several.
+  </p>
+
+  <h2>2. Run ribbon</h2>
+  <pre><code># the library protocol is recognized from the reads
+ribbon cells.bam -o ribbon.gtf -d -p 8
+
+# Smart-seq3: also give the genome
+ribbon cells.bam -l sq3 -f genome.fa -o ribbon.gtf -d -p 8
+
+# Smart-seq3xpress
+ribbon cells.bam -l sq3x -o ribbon.gtf -d -p 8
+
+# guided by a reference annotation
+ribbon cells.bam -G annotation.gtf -o ribbon.gtf -d -p 8</code></pre>
+  <p>
+    <code>-o</code> is the output GTF, <code>-d</code> also writes one GTF per cell, and
+    <code>-p</code> is the number of threads. With <code>-G</code>, transcripts that match a
+    reference transcript are named after it.
+  </p>
+  <p>
+    By default ribbon recognizes the <a href="cli-library.html">library protocol</a> from
+    the reads; you can also set it with <code>-l</code>: <code>none</code> (no UMIs, e.g.
+    Smart-seq2), <code>sq3</code> (Smart-seq3) or <code>sq3x</code> (Smart-seq3xpress).
+    For Smart-seq3 data, also give the genome with <code>-f</code>: it improves accuracy.
+    Smart-seq3xpress does not need it, because its redesigned template-switching oligo
+    avoids the artifact the genome is used to catch.
+  </p>
+  <p>ribbon prints the library protocol it chose:</p>
+  <pre><code>[ribbon] library protocol sq3x</code></pre>
+
+  <h2>3. Look at the output</h2>
+  <ul>
+    <li><code>ribbon.gtf</code>: every transcript, with its coverage in each cell
+      (<a href="output-gtf.html">Assembled GTF</a>).</li>
+    <li><code>demultiplexed/&lt;barcode&gt;.gtf</code>: the transcripts of each cell
+      (<a href="output-cells.html">Per-cell GTFs</a>).</li>
+    <li>With <code>-Q</code>, <code>quant/&lt;barcode&gt;.quant</code>: read counts per
+      transcript and cell (<a href="output-quant.html">Quantification tables</a>).</li>
+  </ul>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>

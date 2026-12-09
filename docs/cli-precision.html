@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — sensitivity options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Sensitivity options</h1>
+  <p class="subtitle">The following options increase sensitivity at the cost of precision.</p>
+
+  <p>
+    Each option turns off one of ribbon's precision rules, or (for
+    <code>--min-borrowed-share</code>) relaxes it.
+  </p>
+
+  <div class="option" id="min-borrowed-share">
+    <h3><code>--min-borrowed-share &lt;float&gt;</code></h3>
+    <p class="meta">default: 0.6; 0 turns the rule off</p>
+    <p>
+      In each cell, a novel transcript that uses a junction the cell has no reads for is
+      dropped from that cell if, among the competing junctions there, the borrowed one has
+      less than this share of the reads of the other cells.
+    </p>
+  </div>
+
+  <div class="option" id="keep-contradicted-paths">
+    <h3><code>--keep-contradicted-paths</code></h3>
+    <p>
+      Keeps a transcript although no read connects two of its consecutive branch choices,
+      while some reads take another way at one of them.
+    </p>
+  </div>
+
+  <div class="option" id="keep-shadowed-paths">
+    <h3><code>--keep-shadowed-paths</code></h3>
+    <p>
+      Keeps a novel transcript in a cell although each of the cell's reads on it also fits
+      a transcript with more coverage over all cells. By default the cell is taken off it.
+    </p>
+  </div>
+
+  <div class="option" id="keep-pcr-copies">
+    <h3><code>--keep-pcr-copies</code></h3>
+    <p>
+      With UMIs, counts every read, PCR copies included. By default the copies of a UMI
+      molecule count once.
+    </p>
+  </div>
+
+  <div class="option" id="keep-paths-without-umi-starts">
+    <h3><code>--keep-paths-without-umi-starts</code></h3>
+    <p>
+      With UMIs, keeps a novel multi-exon transcript although no UMI molecule starts near
+      its 5&prime; end.
+    </p>
+  </div>
+
+  <div class="option" id="keep-weak-junction-paths">
+    <h3><code>--keep-weak-junction-paths</code></h3>
+    <p>
+      Keeps a novel multi-exon transcript although one of its junctions has a single piece
+      of distinct evidence over all cells (a distinct read alignment, or with UMIs a UMI
+      molecule).
+    </p>
+  </div>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>

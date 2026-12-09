@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — assembly thresholds</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Assembly thresholds</h1>
+  <p class="subtitle">How much evidence a transcript needs.</p>
+
+  <div class="option" id="min-length">
+    <h3><code>-m, --min-length &lt;int&gt;</code></h3>
+    <p class="meta">default: 200</p>
+    <p>
+      The shortest transcript reported, in bp (at least 30).
+    </p>
+  </div>
+
+  <div class="option" id="min-coverage">
+    <h3><code>-c, --min-coverage &lt;float&gt;</code></h3>
+    <p class="meta">default: 3</p>
+    <p>
+      The minimum coverage (reads per bp, over all cells) of a novel multi-exon transcript.
+      Transcripts that match a reference transcript need 1.
+    </p>
+  </div>
+
+  <div class="option" id="min-single-exon-coverage">
+    <h3><code>-s, --min-single-exon-coverage &lt;float&gt;</code></h3>
+    <p class="meta">default: 5</p>
+    <p>
+      The minimum coverage (reads per bp) of a single-exon transcript.
+    </p>
+  </div>
+
+  <div class="option" id="min-isoform-fraction">
+    <h3><code>-i, --min-isoform-fraction &lt;float&gt;</code></h3>
+    <p class="meta">default: 0.01</p>
+    <p>
+      The minimum abundance of an isoform, as a fraction of the most abundant transcript of
+      its gene (coverage over all cells). Weaker transcripts are dropped, reference ones too.
+    </p>
+  </div>
+
+  <div class="option" id="min-junction-coverage">
+    <h3><code>-j, --min-junction-coverage &lt;int&gt;</code></h3>
+    <p class="meta">default: 1</p>
+    <p>
+      The minimum number of reads that support a splice junction.
+    </p>
+  </div>
+
+  <div class="option" id="min-anchor">
+    <h3><code>-a, --min-anchor &lt;int&gt;</code></h3>
+    <p class="meta">default: 10</p>
+    <p>
+      The minimum length, in bp, a read must align on each side of a junction for the
+      junction to count as well supported.
+    </p>
+  </div>
+
+  <div class="option" id="max-gap">
+    <h3><code>-g, --max-gap &lt;int&gt;</code></h3>
+    <p class="meta">default: 100</p>
+    <p>
+      Reads closer than this (bp) are grouped into the same locus.
+    </p>
+  </div>
+
+  <div class="option" id="max-multi-read-share">
+    <h3><code>-S, --max-multi-read-share &lt;float&gt;</code></h3>
+    <p class="meta">default: 0.9</p>
+    <p>
+      A locus is skipped when more than this share of its coverage comes from reads that
+      align to several places (<code>NH</code> &gt; 1): it is mostly repeats. From 0 to 1;
+      1 keeps every locus.
+    </p>
+  </div>
+
+  <div class="option" id="junction-redirect-window">
+    <h3><code>-w, --junction-redirect-window &lt;int&gt;</code></h3>
+    <p class="meta">default: 25</p>
+    <p>
+      A poorly supported junction is replaced by a better supported one within this many bp.
+    </p>
+  </div>
+
+  <div class="option" id="max-contained-overhang">
+    <h3><code>-O, --max-contained-overhang &lt;int&gt;</code></h3>
+    <p class="meta">default: 25</p>
+    <p>
+      A transcript inside a better covered one is dropped if its ends stick out by less
+      than this many bp.
+    </p>
+  </div>
+
+  <div class="option" id="no-trim">
+    <h3><code>-t, --no-trim</code></h3>
+    <p>
+      Turns off trimming of transcript ends where the coverage drops.
+    </p>
+  </div>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>

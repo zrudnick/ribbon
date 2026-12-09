@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ribbon — threads and logging</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="nav.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="index.html">ribbon 🎀</a>
+  <nav>
+    <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
+    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+  </nav>
+</div>
+
+<div class="layout">
+<nav id="sidebar" aria-label="Documentation">
+  <noscript><a href="index.html">Introduction</a></noscript>
+</nav>
+
+<main>
+  <h1>Threads and logging</h1>
+  <p class="subtitle">Threads, messages, version and help.</p>
+
+  <div class="option" id="threads">
+    <h3><code>-p, --threads &lt;int&gt;</code></h3>
+    <p class="meta">default: 1</p>
+    <p>
+      The number of threads. The transcripts are the same with any number of threads; with
+      more than one, the numbering and order of genes and transcripts can change.
+    </p>
+  </div>
+
+  <div class="option" id="quiet">
+    <h3><code>-q, --quiet</code></h3>
+    <p>
+      Prints only the library protocol line, warnings and errors.
+    </p>
+  </div>
+
+  <div class="option" id="debug">
+    <h3><code>-D, --debug</code></h3>
+    <p>
+      Also logs processing details: threads, warnings about single reads, and the source
+      file and line of each message.
+    </p>
+  </div>
+
+  <div class="option" id="version">
+    <h3><code>-v, --version</code></h3>
+    <p>Prints the version and exits.</p>
+  </div>
+
+  <div class="option" id="help">
+    <h3><code>-h, --help</code></h3>
+    <p>Prints the list of options and exits.</p>
+  </div>
+  <div id="pager"></div>
+<footer>
+  ribbon is free, open source software released under an
+  <a href="https://opensource.org/license/MIT">MIT License</a>.
+</footer>
+</main>
+</div>
+
+</body>
+</html>
