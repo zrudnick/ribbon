@@ -43,11 +43,13 @@ namespace ribbon {
   const float min_reference_coverage = 1;
 
   // A novel single-exon prediction must stand out from its surroundings: more
-  // cells must have a read starting inside it than read starts at
+  // cells must reach their null read count inside it, the read starts that
   // single_exon_min_fold times the density from single_exon_background_gap to
-  // single_exon_background_reach bp beyond its ends explain, at a p-value
-  // below single_exon_alpha (a Poisson-binomial test over the cells, see
-  // single_exon_stands_out). The fold is an effect size: with many cells the
+  // single_exon_background_reach bp beyond its ends would give (at least 1),
+  // than chance explains, at a p-value below single_exon_alpha (a
+  // Poisson-binomial test over the cells, see single_exon_stands_out). With a
+  // high background, "a read in the cell" would be expected in every cell and
+  // the test could never pass. The fold is an effect size: with many cells the
   // test alone keeps intronic hotspots that are only a few times denser than
   // the intron (ribbon_data/benchmark/small_n/se_effect/README.md); 50 is the
   // enrichment the earlier ratio rule asked for. The gap keeps most fragments
@@ -146,6 +148,16 @@ namespace ribbon {
           cells++;
         }
       return cells;
+    }
+
+    // Total weight of the starts in [lo, hi], per cell.
+    std::vector<double> weight_by_cell(int32_t lo, int32_t hi) const {
+      std::vector<double> weight(cell_depth.size(), 0.0);
+      auto it = std::lower_bound(by_position.begin(), by_position.end(),
+                                 Start{lo, 0, 0});
+      for (; it != by_position.end() && it->position <= hi; ++it)
+        weight[it->cell] += it->weight;
+      return weight;
     }
   };
 
@@ -901,11 +913,28 @@ namespace ribbon {
     return dist[k];
   }
 
-  // True if more cells have a read starting inside the single-exon prediction
-  // p than its surroundings explain (p-value below single_exon_alpha). Under
-  // the null, reads start inside at single_exon_min_fold times the density of
-  // the two background windows beyond its ends, shared over the cells by their
-  // depth in the bundle.
+  // P(X >= k) for X Poisson with mean lambda: the terms from k up, summed
+  // relative to the first one, so neither underflows.
+  double poisson_upper_tail(double lambda, int64_t k) {
+    if (k <= 0) return 1;
+    if (lambda <= 0) return 0;
+
+    // Far below the mean the tail is 1 to double precision
+    if (k < lambda - 10 * std::sqrt(lambda)) return 1;
+
+    // The terms from k up, relative to the first, until they stop counting
+    double sum = 0, term = 1;
+    for (int64_t i = k; term > 1e-17 * sum || sum == 0; i++) {
+      sum += term;
+      term *= lambda / (i + 1);
+    }
+    double log_first = -lambda + k * std::log(lambda) - std::lgamma(k + 1.0);
+    return std::exp(log_first) * sum;
+  }
+
+  // True if more cells reach their null read count inside the single-exon
+  // prediction p than chance explains (p < single_exon_alpha); the null is
+  // single_exon_min_fold x the background density beyond its ends.
   bool single_exon_stands_out(const CellReadStarts& starts,
                               const CPrediction& p) {
     int32_t start = p.exons[0].start, end = p.exons[0].end;
@@ -920,17 +949,23 @@ namespace ribbon {
         + starts.weight_in(end + gap, end + reach);
     double density = around / (2 * (reach - gap + 1));
 
-    // Each cell's chance of a read starting inside under the null: Poisson
-    // with mean fold x density x length x the cell's share of the bundle's
-    // reads
+    // Each cell's null mean: fold x density x length x the cell's share of
+    // the bundle's reads. A cell counts if its reads inside reach the bar,
+    // the mean rounded up and at least 1; its null chance is P(X >= bar)
     double length = end - start + 1;
     double null_density = single_exon_min_fold * density;
+    std::vector<double> inside = starts.weight_by_cell(start, end);
     std::vector<double> chance;
     chance.reserve(starts.cell_depth.size());
-    for (double depth : starts.cell_depth)
-      chance.push_back(
-          1 - std::exp(-null_density * length * depth / starts.total_depth));
-    return poisson_binomial_tail(chance, cells_inside) < single_exon_alpha;
+    int32_t cells_over_bar = 0;
+    for (size_t c = 0; c < starts.cell_depth.size(); c++) {
+      double mean = null_density * length * starts.cell_depth[c]
+          / starts.total_depth;
+      int64_t bar = std::max<int64_t>(1, (int64_t)std::ceil(mean));
+      chance.push_back(poisson_upper_tail(mean, bar));
+      if (inside[c] >= bar || (bar == 1 && inside[c] > 0)) cells_over_bar++;
+    }
+    return poisson_binomial_tail(chance, cells_over_bar) < single_exon_alpha;
   }
 
   // Drops the single-exon predictions that do not look like transcripts of
