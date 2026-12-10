@@ -17,7 +17,17 @@ endif
 add_project_arguments(base_flags, language: 'cpp')
 
 # External static libraries
-htslib_dep = dependency('', fallback: ['htslib', 'htslib_dep'])
+# htslib: by default the bundled static copy (subprojects/htslib.wrap); with
+# -Dsystem_htslib=true the installed one, found with pkg-config (as for Bioconda)
+if get_option('system_htslib')
+  htslib_dep = dependency('htslib', version: '>=1.22')
+  htslib_inc = []
+  htslib_lib = []
+else
+  htslib_dep = dependency('', fallback: ['htslib', 'htslib_dep'])
+  htslib_inc = [subproject('htslib').get_variable('htslib_inc')]
+  htslib_lib = [subproject('htslib').get_variable('htslib_lib')]
+endif
 quill_dep = dependency('quill', fallback: ['quill', 'quill_dep'])
 zlib_dep = dependency('zlib', fallback: ['zlib', 'zlib_dep'])
 bz2_dep = dependency('bzip2', required: false)
@@ -30,8 +40,6 @@ libdeflate_dep = dependency('libdeflate', fallback: ['libdeflate', 'libdeflate_d
 libs = [libdeflate_dep, zlib_dep, bz2_dep, lzma_dep,
         cc.find_library('m', required: false), cc.find_library('stdc++fs', required: false)]
 
-htslib_inc = subproject('htslib').get_variable('htslib_inc')
-htslib_lib = subproject('htslib').get_variable('htslib_lib')
 unordered_dense_dep = subproject('unordered_dense').get_variable('unordered_dense_dep')
 
 gclib_dir = 'gclib'
@@ -48,7 +56,7 @@ gclib_target = custom_target(
 )
 
 # Include directories
-inc_dirs = [htslib_inc] + include_directories('include', gclib_dir)
+inc_dirs = htslib_inc + [include_directories('include', gclib_dir)]
 
 # Source files
 gclib_srcs = files(

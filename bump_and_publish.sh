@@ -79,8 +79,9 @@ RECIPES_DIR="${BIOCONDA_RECIPES:-$SCRIPT_DIR/../bioconda-recipes}"
 RECIPE="recipes/ribbon/meta.yaml"
 BRANCH="bump-ribbon-${VERSION}"
 
-# Subprojects the recipe downloads itself (the others come from conda-forge)
-VENDORED_WRAPS="htslib quill unordered_dense"
+# Subprojects the recipe downloads itself (htslib comes from Bioconda, the others
+# from conda-forge)
+VENDORED_WRAPS="quill unordered_dense"
 
 [[ -f "$VERSION_FILE" ]] || die "not found: $VERSION_FILE"
 

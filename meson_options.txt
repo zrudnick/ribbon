@@ -9,3 +9,6 @@ option('tsan', type: 'boolean', value: false,
 
 option('static_cpp', type: 'boolean', value: false,
   description: 'Statically link C++ standard library')
+
+option('system_htslib', type: 'boolean', value: false,
+  description: 'Link the installed htslib (found with pkg-config) instead of building the bundled copy')
