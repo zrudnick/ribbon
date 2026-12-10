@@ -11,6 +11,7 @@ extern bool smartseq3;
 extern std::string platform;
 extern bool tso_invasion_check;
 extern bool umi_start_piles_everywhere;
+extern bool require_umi_starts;  // off with --keep-paths-without-umi-starts
 extern std::unique_ptr<GFastaDb> g_fasta;
 extern std::string cram_ref;
 extern bool fr_strand;
@@ -547,6 +548,9 @@ namespace ribbon {
   bool choose_platform(const std::vector<std::string>& in_files) {
     const double invasion_fold = 3;
     const int64_t min_molecules = 2000;
+    // Below this share of UMI reads, a transcript without UMI starts is often
+    // real, so we warn that the UMI-start rule may cost transcripts
+    const double low_umi_percent = 5;
     GFastaDb *genome = g_fasta.get();
     std::string reason;
 
@@ -557,14 +561,25 @@ namespace ribbon {
                           || std::filesystem::is_directory(file)))
         fatal_error("the input file %s does not exist", file.c_str());
 
+    bool from_stdin = false;
+    for (const std::string& file : in_files)
+      if (file == "-") from_stdin = true;
+    if (platform == "auto" && from_stdin) {
+      log_error("with input from stdin, give --library (auto reads a "
+                "sample of the input first)");
+      return false;
+    }
+
+    // We sample the reads unless they come from stdin or the library has no
+    // UMI reads: auto chooses the platform from the sample, and every UMI
+    // library gets its share of UMI reads
+    PlatformSample sample;
+    bool sampled = !from_stdin && platform != "none";
+    if (sampled) sample = sample_reads(in_files, genome);
+    double umi_percent = sampled && sample.reads
+        ? 100.0 * sample.umi_reads / sample.reads : -1;
+
     if (platform == "auto") {
-      for (const std::string& file : in_files)
-        if (file == "-") {
-          log_error("with input from stdin, give --library (auto reads a "
-                    "sample of the input first)");
-          return false;
-        }
-      PlatformSample sample = sample_reads(in_files, genome);
       char buf[512];
       if (sample.umi_reads == 0) {
         platform = "none";
@@ -578,14 +593,13 @@ namespace ribbon {
             ? 100.0 * sample.control_like / sample.molecules : 0;
         snprintf(buf, sizeof buf, "UMI reads %.1f%% of %s sampled primary "
                  "alignments; %s UMI molecules",
-                 100.0 * sample.umi_reads / sample.reads,
+                 umi_percent,
                  with_commas(sample.reads).c_str(),
                  with_commas(sample.molecules).c_str());
         reason = buf;
         if (!genome) {
           platform = "sq3";
-          reason += "; no --fasta to look for TSO strand invasion: sq3 "
-                    "rules without the invasion check";
+          reason += "; no --fasta";
         } else if (sample.molecules < min_molecules) {
           platform = "sq3";
           reason += "; too few molecules to look for TSO strand invasion: "
@@ -603,14 +617,25 @@ namespace ribbon {
     smartseq3 = platform == "sq3" || platform == "sq3x";
     tso_invasion_check = platform == "sq3" && genome != NULL;
     umi_start_piles_everywhere = platform == "sq3x" || tso_invasion_check;
-    if (platform == "sq3" && !genome && reason.empty()) // auto says why
-      log_warning("library protocol sq3 without --fasta: no TSO "
-                  "strand-invasion check");
     // Always printed, also with --quiet: the library protocol changes the
     // results
     fprintf(stderr, "[ribbon] library protocol %s%s%s%s\n", platform.c_str(),
             reason.empty() ? "" : " (", reason.c_str(),
             reason.empty() ? "" : ")");
+    // Without a genome, auto cannot tell Smart-seq3 from Smart-seq3xpress,
+    // so its note also names sq3x
+    if (platform == "sq3" && !genome)
+      print_ribbon_line(true, "note: for Smart-seq3 data, giving the genome "
+                        "with --fasta improves accuracy%s", reason.empty()
+                        ? "" : "; for Smart-seq3xpress data, use -l sq3x");
+
+    // With few UMI reads, missing UMI starts say little about a transcript
+    if (smartseq3 && require_umi_starts && umi_percent >= 0
+        && umi_percent < low_umi_percent)
+      log_warning("only %.1f%% of the reads have a UMI, so the UMI-start "
+                  "rule may drop real transcripts, especially with few cells; "
+                  "for higher sensitivity, use "
+                  "--keep-paths-without-umi-starts", umi_percent);
     return true;
   }
 
