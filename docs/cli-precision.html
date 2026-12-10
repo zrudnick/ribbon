@@ -71,7 +71,9 @@
     <h3><code>--keep-paths-without-umi-starts</code></h3>
     <p>
       With UMIs, keeps a novel multi-exon transcript although no UMI molecule starts near
-      its 5&prime; end.
+      its 5&prime; end. Off by default, because most such transcripts are fragments that start
+      inside a later exon. Recommended for higher sensitivity when ribbon warns that few
+      reads have a UMI (under 5%): there, missing UMI starts say little about a transcript.
     </p>
   </div>
 

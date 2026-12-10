@@ -51,6 +51,13 @@
       <code>sq3</code> rules without the extra check; for Smart-seq3xpress, set
       <code>-l sq3x</code>.
     </p>
+    <p>
+      With <code>sq3</code> or <code>sq3x</code>, set or chosen, ribbon also measures the share of
+      reads with a UMI in the sample. Under 5%, it warns that the UMI rules may drop real
+      transcripts, especially with few cells; see
+      <a href="cli-precision.html#keep-paths-without-umi-starts"><code>--keep-paths-without-umi-starts</code></a>.
+      With input from stdin, the reads cannot be sampled: give <code>--library</code>.
+    </p>
   </div>
   <div id="pager"></div>
 <footer>

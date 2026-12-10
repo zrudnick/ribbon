@@ -7,6 +7,18 @@ install_dir = join_paths(build_dir, 'install')
 include_dir = join_paths(install_dir, 'include')
 lib_dir = join_paths(install_dir, 'lib')
 
+# libdeflate decompresses BGZF blocks about twice as fast as zlib. htslib's
+# configure looks for it on its own and finds no installed headers here, so we
+# give it the paths of the copy ribbon links (installed, or the bundled one)
+libdeflate_dep = dependency('libdeflate', fallback: ['libdeflate', 'libdeflate_dep'])
+libdeflate_inc = libdeflate_dep.get_variable(pkgconfig: 'includedir', internal: 'includedir')
+libdeflate_libdir = libdeflate_dep.get_variable(pkgconfig: 'libdir', internal: 'libdir')
+# The bundled copy has to be built before configure tries to link it
+libdeflate_built = []
+if libdeflate_dep.type_name() == 'internal'
+    libdeflate_built = [subproject('libdeflate').get_variable('libdeflate_lib')]
+endif
+
 # Create the directory structure during setup
 run_command('mkdir', '-p', include_dir, check: true)
 run_command('mkdir', '-p', lib_dir, check: true)
@@ -39,10 +51,11 @@ htslib_configure = custom_target('htslib-configure',
         echo "Checking if configure script exists: $(ls -la configure 2>/dev/null || echo 'NOT FOUND')" &&
         echo "==============================" &&
         
-        # Only configure if config.status doesn't exist or is older than configure
-        if [ ! -f config.status ] || [ configure -nt config.status ]; then
+        # Only configure if config.status doesn't exist, is older than configure,
+        # or was made without libdeflate
+        if [ ! -f config.status ] || [ configure -nt config.status ] || ! grep -q "define HAVE_LIBDEFLATE 1" config.h 2>/dev/null; then
             echo "Running configure..."
-            ./configure --prefix="''' + install_dir + '''" --disable-shared --enable-static --disable-gcs --disable-s3 --disable-libcurl --disable-ref-cache
+            CPPFLAGS="-I''' + libdeflate_inc + '''" LDFLAGS="-L''' + libdeflate_libdir + '''" ./configure --prefix="''' + install_dir + '''" --disable-shared --enable-static --disable-gcs --disable-s3 --disable-libcurl --disable-ref-cache --with-libdeflate
         else
             echo "Configure is up to date, skipping..."
         fi
@@ -53,6 +66,7 @@ htslib_configure = custom_target('htslib-configure',
         '''
     ],
     output: 'configure.done',
+    depends: libdeflate_built,
     console: true,
 )
 

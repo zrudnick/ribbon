@@ -61,4 +61,7 @@ libdeflate_lib = static_library('deflate',
 libdeflate_dep = declare_dependency(
   link_with : libdeflate_lib,
   include_directories : inc_dir,
+  # For htslib's configure (see packagefiles/htslib/meson.build)
+  variables : {'includedir' : meson.current_source_dir(),
+               'libdir' : meson.current_build_dir()},
 )
