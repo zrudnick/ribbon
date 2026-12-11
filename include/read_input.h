@@ -7,7 +7,8 @@
 // mates.
 
 namespace ribbon {
-  char get_strand(GSamRecord *brec);
+  char get_strand(GSamRecord *brec, const ReadTags& tags);
+  ReadTags read_tags(GSamRecord *brec);
 
   void process_read_in(int32_t curr_start, int32_t curr_end, BundleData& bundle,
                        std::unordered_map<std::string, int32_t>& hash_read,

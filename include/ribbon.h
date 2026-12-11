@@ -601,8 +601,17 @@ namespace ribbon {
   // owns them.
   using ReadList = std::vector<std::unique_ptr<CReadAln>>;
 
+  // The BAM tags ribbon uses, read in one pass over a record (read_tags);
+  // 0 or NULL when a tag is missing. The strings point into the record.
+  struct ReadTags {
+    int64_t nh = 0, hi = 0, nm = 0, nm_star = 0, yc = 0; // nm_star: STAR's nM
+    char *bc = NULL, *ub = NULL, *md = NULL;
+    char xs = 0, ts = 0; // splice strand tags: XS, or minimap2's ts
+  };
+
   // An alignment from the BAM file with its strand, hit counts and introns.
   struct GReadAlnData {
+    ReadTags tags;
     GSamRecord *brec;
     char strand; // '-', '+' or '.' (unknown)
     int32_t nh;
@@ -755,6 +764,20 @@ namespace ribbon {
     // otherwise
     char *tso_gseq;
     ReadList reads;
+    // The stored reads that start at reads_at_start_pos, with a hash of their
+    // strand, cell and UMI, so that find_identical_read compares an alignment
+    // only with reads that can be its copies. Both vectors keep their memory
+    // from one start to the next, so a new start costs no allocation.
+    struct ReadAtStart {
+      uint64_t key;
+      int32_t read; // index in reads
+      int32_t next; // next entry in the same bucket, or -1
+    };
+    int32_t reads_at_start_pos = -1;
+    std::vector<ReadAtStart> reads_at_start;
+    // First entry of each hash bucket; empty until the pile reaches
+    // index_pile_size reads, as smaller piles are scanned
+    std::vector<int32_t> reads_at_start_heads;
     // Per-bp coverage of each strand and of all reads (see BpCoverage)
     BpCoverage bp_coverage;
     JunctionList junction;
@@ -841,6 +864,9 @@ namespace ribbon {
       guides.clear();
       predictions.clear();
       reads.clear();
+      reads_at_start_pos = -1;
+      reads_at_start.clear();
+      reads_at_start_heads.clear();
       for (char strand : {'-', '.', '+'}) {
         bp_coverage[strand].clear();
         bp_coverage[strand].reserve(1024);

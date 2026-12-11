@@ -27,11 +27,46 @@ namespace ribbon {
   // Result of checking a mismatch position against the exon boundaries.
   enum JunctionScanResult { JS_OK, JS_VIOLATION, JS_OUT_OF_SEGS };
 
+  // The tags ribbon uses, in one pass over the record's tags; the first copy
+  // of each, as bam_aux_get would find it
+  ReadTags read_tags(GSamRecord *brec) {
+    ReadTags tags;
+    bool nh = false, hi = false, nm = false, nm_star = false, yc = false;
+    bool bc = false, ub = false, md = false, xs = false, ts = false;
+    bam1_t *b = brec->get_b();
+    for (uint8_t *s = bam_aux_first(b); s; s = bam_aux_next(b, s)) {
+      const char *t = bam_aux_tag(s);
+      char type = (char)*s;
+      auto is = [t](char a, char c) { return t[0] == a && t[1] == c; };
+      auto first_char = [&]() {
+        return type == 'A' || type == 'Z' ? (char)s[1] : (char)0;
+      };
+      if (!nh && is('N', 'H')) { nh = true; tags.nh = bam_aux2i(s); }
+      else if (!hi && is('H', 'I')) { hi = true; tags.hi = bam_aux2i(s); }
+      else if (!nm && is('N', 'M')) { nm = true; tags.nm = bam_aux2i(s); }
+      else if (!nm_star && is('n', 'M')) {
+        nm_star = true; tags.nm_star = bam_aux2i(s);
+      }
+      else if (!yc && is('Y', 'C')) { yc = true; tags.yc = bam_aux2i(s); }
+      else if (!bc && is('B', 'C')) { bc = true; tags.bc = bam_aux2Z(s); }
+      else if (!ub && is('U', 'B')) { ub = true; tags.ub = bam_aux2Z(s); }
+      else if (!md && is('M', 'D')) { md = true; tags.md = bam_aux2Z(s); }
+      else if (!xs && is('X', 'S')) { xs = true; tags.xs = first_char(); }
+      else if (!ts && is('t', 's')) { ts = true; tags.ts = first_char(); }
+    }
+    return tags;
+  }
+
   // Returns the strand ('+', '-' or '.') for a read: the tagged splice strand
   // if present, otherwise inferred from the library type (--fr/--rf), read
   // pairing and orientation.
-  char get_strand(GSamRecord *brec) {
-    char strand = brec->spliceStrand(); // tagged strand gets priority
+  char get_strand(GSamRecord *brec, const ReadTags& tags) {
+    // XS gets priority; minimap2's ts is relative to the read, so flip it for
+    // a reverse read
+    char tagged = tags.xs;
+    if (tagged == 0 && (tags.ts == '+' || tags.ts == '-'))
+      tagged = brec->revStrand() ? (tags.ts == '+' ? '-' : '+') : tags.ts;
+    char strand = (tagged == '+' || tagged == '-') ? tagged : '.';
     // Set strand if stranded library
     if (strand == '.' && (fr_strand || rf_strand)) {
       bool is_rev = brec->revStrand();
@@ -296,14 +331,45 @@ namespace ribbon {
     } //<-- if mate is mapped on the same chromosome
   }
 
+  // A hash of a read's strand, cell and UMI (see BundleData::reads_at_start);
+  // reads with equal keys are still compared field by field
+  static uint64_t read_copy_key(char strand, int32_t cell_id,
+                                const std::string& umi) {
+    uint64_t cell_strand = ((uint64_t)(uint32_t)cell_id << 8) | (uint8_t)strand;
+    return std::hash<std::string>{}(umi) ^ (cell_strand * 0x9E3779B97F4A7C15ULL);
+  }
+
+  // The bucket of a key in a table of 2^k heads: the top bits of the key
+  // times an odd constant. Not the low bits: for reads without a UMI, those
+  // differ only by strand.
+  static inline size_t start_bucket(uint64_t key, size_t size) {
+    return (key * 0x9E3779B97F4A7C15ULL) >> (64 - __builtin_ctzll(size));
+  }
+
   // Index of a stored read that this alignment is a copy of (same start,
   // strand, cell, UMI, aligned blocks and deletions next to splice sites),
-  // or -1. Reads are sorted by start: only the last ones can start here.
-  int32_t find_identical_read(ReadList& reads, GSamRecord& brec, char strand,
-                              int32_t cell_id, const std::string& umi) {
-    for (int32_t i = count_of(reads) - 1;
-         i >= 0 && reads[i]->start == brec.start; i--) {
-      CReadAln& read = *reads[i];
+  // or -1. Reads come sorted by start, so only the reads at this start, with
+  // the same key, can be copies.
+  int32_t find_identical_read(BundleData& bundle, GSamRecord& brec,
+                              char strand, int32_t cell_id,
+                              const std::string& umi, uint64_t key) {
+    // A new start: no stored read starts here yet
+    if (bundle.reads_at_start_pos != (int32_t)brec.start) {
+      bundle.reads_at_start.clear();
+      bundle.reads_at_start_heads.clear();
+      bundle.reads_at_start_pos = brec.start;
+      return -1;
+    }
+    // A small pile: scan all its entries, newest first; a big one: only the
+    // key's bucket
+    auto& entries = bundle.reads_at_start;
+    auto& heads = bundle.reads_at_start_heads;
+    int32_t e = heads.empty() ? count_of(entries) - 1
+                              : heads[start_bucket(key, heads.size())];
+    for (; e >= 0; e = heads.empty() ? e - 1 : entries[e].next) {
+      if (entries[e].key != key) continue;
+      int32_t i = entries[e].read;
+      CReadAln& read = *bundle.reads[i];
       if (read.strand != strand || read.bc != cell_id || read.ub != umi)
         continue;
       if (exon_match(read.segs, brec.exons)
@@ -311,6 +377,33 @@ namespace ribbon {
         return i;
     }
     return -1;
+  }
+
+  // Piles of reads at one start smaller than this are scanned, bigger ones
+  // get a hash table (BundleData::reads_at_start_heads)
+  const int32_t index_pile_size = 64;
+
+  // Stores a new read (index read, with hash key) among the reads at the
+  // current start; builds the hash table once the pile is big, and doubles it
+  // when it is half full
+  static void add_read_at_start(BundleData& bundle, uint64_t key,
+                                int32_t read) {
+    auto& entries = bundle.reads_at_start;
+    auto& heads = bundle.reads_at_start_heads;
+    entries.push_back({key, read, -1});
+    int32_t n = count_of(entries);
+    if (n < index_pile_size) return;
+    if (heads.empty() || (size_t)n * 2 > heads.size()) {
+      // (Re)build the table with all entries
+      heads.assign(heads.empty() ? 2 * index_pile_size : 2 * heads.size(), -1);
+      for (int32_t e = 0; e < n; e++) {
+        int32_t& head = heads[start_bucket(entries[e].key, heads.size())];
+        entries[e].next = head; head = e;
+      }
+    } else {
+      int32_t& head = heads[start_bucket(key, heads.size())];
+      entries[n - 1].next = head; head = n - 1;
+    }
   }
 
   // Adds one BAM alignment to the bundle: builds its CReadAln (or updates the
@@ -330,13 +423,14 @@ namespace ribbon {
     CReadAln *read = NULL; // read is initialized with NULL
 
     // Read the mismatch count and the cell barcode and UMI tags.
-    double mismatch_count = (double)brec.tag_int("NM"); // read mismatch
+    const ReadTags& tags = aln_data.tags;
+    double mismatch_count = (double)tags.nm; // read mismatch
 
     char *barcode = NULL;
     char *umi = NULL;
     // Read specific single cell data in process_read_in()
-    barcode = brec.tag_str("BC"); // cell barcode
-    umi = brec.tag_str("UB"); // UMI barcode
+    barcode = tags.bc; // cell barcode
+    umi = tags.ub; // UMI barcode
 
     if (!barcode || !strlen(barcode)) {
       // Counted, and reported once at the end of the run
@@ -374,8 +468,10 @@ namespace ribbon {
     // A copy of a stored read (same alignment, cell and UMI) adds to that
     // read's count instead of making a new read. It still adds to read_count
     // below: copies are folded, not deduplicated.
-    int32_t read_idx = find_identical_read(reads, brec, strand, cell_id,
-                                           umi ? umi : "");
+    std::string umi_str = umi ? umi : "";
+    uint64_t copy_key = read_copy_key(strand, cell_id, umi_str);
+    int32_t read_idx = find_identical_read(bundle, brec, strand, cell_id,
+                                           umi_str, copy_key);
 
     // Extend the bundle to this alignment and count it.
     if (bundle.end < curr_end) {
@@ -398,6 +494,7 @@ namespace ribbon {
       process_exons(read, brec, junction, aln_data, strand);
       reads.push_back(std::move(new_read));
       read_idx = count_of(reads) - 1;
+      add_read_at_start(bundle, copy_key, read_idx);
     } else if (nh < reads[read_idx]->nh) {
       // A copy keeps the smallest nh, so the multi-hit share is the best one
       reads[read_idx]->nh = nh;
@@ -410,7 +507,7 @@ namespace ribbon {
     }
 
     // Add the alignment's weight (shared by its hits) to the read count.
-    float read_count = (float)brec.tag_int("YC"); // alignment count
+    float read_count = (float)tags.yc; // alignment count
     if (!read_count) read_count = 1;
 
     read_count /= nh;
@@ -420,7 +517,7 @@ namespace ribbon {
     // Store the mismatch count per junction so that we can eliminate it later
     if (!mismatch_count) {
       // Paired mismatch : big problem with STAR alignments
-      mismatch_count = (double)brec.tag_int("nM");
+      mismatch_count = (double)tags.nm_star;
       if (brec.isPaired()) mismatch_count /= 2;
     }
     if (brec.clipL) mismatch_count++;
@@ -438,7 +535,7 @@ namespace ribbon {
                  && reads[read_idx]->segs.back().len() < junction_support
                  + brec.clipR) mismatch = true;
         // Or a mismatch, deletion or insertion near an exon boundary
-        else if (mismatch_anchor(reads[read_idx].get(), brec.tag_str("MD"),
+        else if (mismatch_anchor(reads[read_idx].get(), tags.md,
                                  curr_start, brec.get_b())) mismatch = true;
       }
 

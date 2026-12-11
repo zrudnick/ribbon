@@ -342,6 +342,7 @@ namespace ribbon {
       char strand = '.';
       int32_t nh = 1;
       int32_t hi = 0;
+      ReadTags tags;
       int32_t ref_id = last_ref_id; // current chr id
       bool new_cluster = false;
 
@@ -359,7 +360,8 @@ namespace ribbon {
         }
 
         ref_name = brec->refName();
-        strand = get_strand(brec);
+        tags = read_tags(brec);
+        strand = get_strand(brec, tags);
 
         pos = brec->start; // BAM is 0 based, but GBamRecord makes it 1-based
         chr_changed = (last_ref.empty() || last_ref != ref_name);
@@ -403,9 +405,9 @@ namespace ribbon {
         prev_pos = pos;
         if (skip_gseq) continue;
         aln_counts[ref_id]++;
-        nh = brec->tag_int("NH");
+        nh = (int32_t)tags.nh;
         if (nh == 0) nh = 1;
-        hi = brec->tag_int("HI");
+        hi = (int32_t)tags.hi;
 
         if (!chr_changed && curr_end > 0
             && pos > curr_end + (int32_t)runoff_distance) {
@@ -511,6 +513,7 @@ namespace ribbon {
       // Check the alignment's introns against the guides, then add it to the
       // bundle.
       GReadAlnData aln_data(brec, '.', nh, hi);
+      aln_data.tags = tags;
       bundle->eval_read_aln(aln_data, strand);
 
       aln_data.strand = strand;
