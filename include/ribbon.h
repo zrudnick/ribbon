@@ -17,6 +17,13 @@
 #include "time.h"
 #include "utils.h" // helpers that do not depend on ribbon types
 #include "messages.h" // warnings, errors and notes for the user
+#include <htslib/faidx.h>
+
+// The --fasta genome, read through its index (.fai) one range at a time
+struct FaiDeleter {
+  void operator()(faidx_t *fai) const { fai_destroy(fai); }
+};
+using GenomeFasta = std::unique_ptr<faidx_t, FaiDeleter>;
 
 // A dynamically sized bit vector: the path_bits of nodes and edges that
 // transfrags, paths and graph nodes carry. Missing bits count as 0 when
@@ -540,12 +547,23 @@ namespace ribbon {
   }
   struct CJunction;
 
+  // One pair of a read: the index of its mate in the bundle's reads (-1 once
+  // the pair is dropped) and the pair's count; in UMI mode also the count
+  // before PCR copies were folded (see weight_reads_by_molecule)
+  struct ReadPair {
+    int32_t mate;
+    float count;
+    float count_raw = -1;
+  };
+
   // A read alignment: its exon segments, junctions and read counts.
   struct CReadAln : public GSeg {
     char strand; // '-', '+' or '.' (unknown)
     int16_t nh;
     int32_t bc; // SCELL -1 if uninitiated
-    std::string ub; // SCELL
+    // The read's UMI as a number (0: no UMI), local to its bundle like bc (see
+    // BundleData::umi_id): a number instead of the string keeps reads small
+    int32_t umi = 0;
     // Read 1 of a pair (BAM flag); in UMI mode the start of a read 1 with a UMI
     // is the 5' end of its molecule (see drop_unsupported_single_exons)
     bool is_read1 = false;
@@ -560,41 +578,21 @@ namespace ribbon {
     uint32_t len;
     // Keeps count for all reads (including paired and unpaired)
     float read_count;
-    std::vector<float> pair_count; // keeps count for all paired reads
-    // In UMI mode: read_count and pair_count before PCR copies were folded (see
-    // weight_reads_by_molecule); read_count_raw < 0 when not set
+    // In UMI mode: read_count before PCR copies were folded (see
+    // weight_reads_by_molecule); < 0 when not set
     float read_count_raw = -1;
-    std::vector<float> pair_count_raw;
-    // Keeps indeces for all pairs in assembly mode, or all reads that were
-    // collapsed in merge mode
-    std::vector<int32_t> pair_idx;
-    std::vector<GSeg> segs; //"exons"
+    // The reads this read is paired with, and the count of each pair
+    SmallVec<ReadPair, 2> pairs;
+    SmallVec<GSeg, 2> segs; //"exons"
     // Not owned: points to the shared junctions of BundleData::junction
-    std::vector<CJunction *> juncs;
+    SmallVec<CJunction *, 2> juncs;
 
     // SCELL
     CReadAln(char _strand = '.', int16_t _nh = 0, int32_t _bc = -1,
-             char *_ub = NULL, int32_t r_start = 0, int32_t r_end = 0)
+             int32_t _umi = 0, int32_t r_start = 0, int32_t r_end = 0)
         : GSeg(r_start, r_end), strand(_strand), nh(_nh), bc(_bc),
-            ub(_ub ? _ub : ""), len(0), read_count(0), pair_count(), pair_idx(),
+            umi(_umi), len(0), read_count(0), pairs(),
             segs(), juncs() {}
-    CReadAln(CReadAln& rd) : GSeg(rd.start, rd.end) { // copy contructor
-      strand = rd.strand;
-      nh = rd.nh;
-      bc = rd.bc; // SCELL
-      ub = rd.ub; // SCELL
-      is_read1 = rd.is_read1;
-      has_mapped_mate = rd.has_mapped_mate;
-      umi_strand = rd.umi_strand;
-      len = rd.len;
-      read_count = rd.read_count;
-      pair_count = rd.pair_count;
-      pair_idx = rd.pair_idx;
-      juncs = rd.juncs;
-    }
-
-    ~CReadAln() {
-    }
   };
 
   // The read alignments of one bundle, in the order they were read; the list
@@ -787,6 +785,9 @@ namespace ribbon {
     // Cell numbers by cell barcode (numbered in the order first seen), shared
     // by all the per-cell structures.
     std::unordered_map<std::string, int32_t> cell_name;
+    // UMI numbers by UMI sequence, from 1 in the order first seen (the reads
+    // keep only the number, see CReadAln::umi)
+    std::unordered_map<std::string, int32_t> umi_id;
     BundleData()
         : idx(0), start(0), end(0), num_reads(0),
           num_fragments(0), frag_len(0), sum_cov(0), ref_seq(),
@@ -860,21 +861,24 @@ namespace ribbon {
 
     // Resets the bundle so that its slot can be reused.
     void clear() {
-      // Clear the lists of guides, predictions, reads and junctions.
-      guides.clear();
-      predictions.clear();
-      reads.clear();
+      // Empty the lists of guides, predictions, reads and junctions and free
+      // their memory (clear() would keep the capacity of the biggest bundle
+      // this slot ever held)
+      free_list(guides);
+      free_list(predictions);
+      free_list(reads);
       reads_at_start_pos = -1;
-      reads_at_start.clear();
-      reads_at_start_heads.clear();
+      free_list(reads_at_start);
+      free_list(reads_at_start_heads);
       for (char strand : {'-', '.', '+'}) {
-        bp_coverage[strand].clear();
+        free_list(bp_coverage[strand]);
         bp_coverage[strand].reserve(1024);
       }
-      junction.clear();
-      // Cell ids are local to one bundle; a recycled slot must not carry ids
-      // over from earlier bundles
+      free_list(junction);
+      // Cell and UMI numbers are local to one bundle; a recycled slot must not
+      // carry them over from earlier bundles
       cell_name.clear();
+      free_list(umi_id);
 
       // Reset the counters and free the genomic sequence and the count data.
       start = 0;
@@ -1146,6 +1150,9 @@ public:
   // Next unread record for each file, kept as a heap whose top is the record
   // that comes first in genomic order
   std::vector<std::unique_ptr<InputRecord>> pending_recs;
+  // Records already returned by next(), kept to read the next alignments into
+  // (read_into_pending), so reading allocates no new records
+  std::vector<std::unique_ptr<InputRecord>> spare_recs;
   // Set when the inputs cannot be merged (next() then returns NULL)
   std::string error;
   FileIO() : current_rec(), readers(), files(), pending_recs() {}

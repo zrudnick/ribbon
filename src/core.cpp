@@ -202,16 +202,16 @@ namespace ribbon {
       bool has_raw = reads[n]->read_count_raw >= 0;
       float single_count = reads[n]->read_count;
       float single_raw = has_raw ? reads[n]->read_count_raw : 0;
-      for (int32_t j = 0; j < count_of(reads[n]->pair_idx); j++) {
-        int32_t np = reads[n]->pair_idx[j];
+      for (int32_t j = 0; j < count_of(reads[n]->pairs); j++) {
+        int32_t np = reads[n]->pairs[j].mate;
         if (np > -1) {
-          single_count -= reads[n]->pair_count[j];
-          if (has_raw) single_raw -= reads[n]->pair_count_raw[j];
+          single_count -= reads[n]->pairs[j].count;
+          if (has_raw) single_raw -= reads[n]->pairs[j].count_raw;
           if (n < np) {
-            float raw_scale = has_raw && reads[n]->pair_count[j] > 0
-                ? reads[n]->pair_count_raw[j] / reads[n]->pair_count[j] : 1;
+            float raw_scale = has_raw && reads[n]->pairs[j].count > 0
+                ? reads[n]->pairs[j].count_raw / reads[n]->pairs[j].count : 1;
             assign_fragment_to_transfrags(bundle, state, tables, n, np,
-                                          reads[n]->pair_count[j], raw_scale,
+                                          reads[n]->pairs[j].count, raw_scale,
                                           1);
           }
         }
@@ -230,6 +230,7 @@ namespace ribbon {
 
   void free_read_groups(AssemblyState& state) {
     state.group.clear();
+    free_list(state.read_group);
   }
 
   // Per graph: matches the guides, cleans the transfrags and extracts the
@@ -321,8 +322,8 @@ namespace ribbon {
   // recomputes it as read_count minus the pair counts)
   float unpaired_count(const ReadList& reads, int32_t i) {
     float count = reads[i]->read_count;
-    for (int32_t j = 0; j < count_of(reads[i]->pair_idx); j++)
-      if (reads[i]->pair_idx[j] > -1) count -= reads[i]->pair_count[j];
+    for (int32_t j = 0; j < count_of(reads[i]->pairs); j++)
+      if (reads[i]->pairs[j].mate > -1) count -= reads[i]->pairs[j].count;
     return count > 0 ? count : 0.0f;
   }
 
@@ -330,16 +331,16 @@ namespace ribbon {
   // its mate each hold the pair's count), and their read_count with it, so
   // that their unpaired counts do not change.
   void scale_pair_count(ReadList& reads, int32_t i, int32_t j, float factor) {
-    int32_t mate = reads[i]->pair_idx[j];
-    float old_count = reads[i]->pair_count[j];
+    int32_t mate = reads[i]->pairs[j].mate;
+    float old_count = reads[i]->pairs[j].count;
     float new_count = old_count * factor;
-    reads[i]->pair_count[j] = new_count;
+    reads[i]->pairs[j].count = new_count;
     reads[i]->read_count -= old_count - new_count;
-    for (int32_t k = 0; k < count_of(reads[mate]->pair_idx); k++)
-      if (reads[mate]->pair_idx[k] == i) {
-        float old_mate_count = reads[mate]->pair_count[k];
+    for (int32_t k = 0; k < count_of(reads[mate]->pairs); k++)
+      if (reads[mate]->pairs[k].mate == i) {
+        float old_mate_count = reads[mate]->pairs[k].count;
         float new_mate_count = old_mate_count * factor;
-        reads[mate]->pair_count[k] = new_mate_count;
+        reads[mate]->pairs[k].count = new_mate_count;
         reads[mate]->read_count -= old_mate_count - new_mate_count;
         break;
       }
@@ -353,36 +354,36 @@ namespace ribbon {
   // their counts. Internal reads (no UMI) can only be recognized as copies when
   // the whole pair is identical: such a pair (folded in process_read_in)
   // weighs at most 1 / nh. The counts before this are kept in read_count_raw
-  // and pair_count_raw (junction n_reads, filled at read time, stays raw).
+  // and each pair's count_raw (junction n_reads, filled at read time, stays raw).
   void weight_reads_by_molecule(BundleData *bundle) {
     if (!smartseq3 || !dedup_pcr_copies) return;
     ReadList& reads = bundle->reads;
     int32_t n_reads = count_of(reads);
     for (auto& read : reads) {
       read->read_count_raw = read->read_count;
-      read->pair_count_raw = read->pair_count;
+      for (ReadPair& pair : read->pairs) pair.count_raw = pair.count;
     }
 
     // UMI molecules: the reads of each (cell, UMI, strand)
-    std::map<std::tuple<int32_t, std::string, char>, std::vector<int32_t>>
+    std::map<std::tuple<int32_t, int32_t, char>, std::vector<int32_t>>
         molecules;
     for (int32_t i = 0; i < n_reads; i++)
-      if (!reads[i]->ub.empty())
-        molecules[{reads[i]->bc, reads[i]->ub, reads[i]->strand}].push_back(i);
+      if (reads[i]->umi)
+        molecules[{reads[i]->bc, reads[i]->umi, reads[i]->strand}].push_back(i);
     for (auto& molecule : molecules) {
       const std::vector<int32_t>& members = molecule.second;
       // The molecule's total count: its pairs (each once) and unpaired reads
       double total = 0;
       int32_t min_nh = 1000;
       auto counts_pair = [&](int32_t i, int32_t j) {
-        int32_t mate = reads[i]->pair_idx[j];
-        return mate > i || (mate > -1 && reads[mate]->ub != reads[i]->ub);
+        int32_t mate = reads[i]->pairs[j].mate;
+        return mate > i || (mate > -1 && reads[mate]->umi != reads[i]->umi);
       };
       for (int32_t i : members) {
         min_nh = std::min<int32_t>(min_nh, std::max<int32_t>(1, reads[i]->nh));
         total += unpaired_count(reads, i);
-        for (int32_t j = 0; j < count_of(reads[i]->pair_idx); j++)
-          if (counts_pair(i, j)) total += reads[i]->pair_count[j];
+        for (int32_t j = 0; j < count_of(reads[i]->pairs); j++)
+          if (counts_pair(i, j)) total += reads[i]->pairs[j].count;
       }
       if (total <= 0) continue;
       // Never weigh a molecule up
@@ -390,7 +391,7 @@ namespace ribbon {
       if (factor >= 1) continue;
       for (int32_t i : members) {
         float unpaired = unpaired_count(reads, i);
-        for (int32_t j = 0; j < count_of(reads[i]->pair_idx); j++)
+        for (int32_t j = 0; j < count_of(reads[i]->pairs); j++)
           if (counts_pair(i, j)) scale_pair_count(reads, i, j, factor);
         reads[i]->read_count -= unpaired * (1 - factor);
       }
@@ -399,14 +400,14 @@ namespace ribbon {
     // Internal reads: an identical pair, or the identical unpaired copies of a
     // read, weigh at most 1 / nh
     for (int32_t i = 0; i < n_reads; i++) {
-      if (!reads[i]->ub.empty()) continue;
+      if (reads[i]->umi) continue;
       float max_count = 1.0f / std::max<int32_t>(1, reads[i]->nh);
       float unpaired = unpaired_count(reads, i);
-      for (int32_t j = 0; j < count_of(reads[i]->pair_idx); j++) {
-        int32_t mate = reads[i]->pair_idx[j];
-        if (mate > i && reads[mate]->ub.empty()
-            && reads[i]->pair_count[j] > max_count)
-          scale_pair_count(reads, i, j, max_count / reads[i]->pair_count[j]);
+      for (int32_t j = 0; j < count_of(reads[i]->pairs); j++) {
+        int32_t mate = reads[i]->pairs[j].mate;
+        if (mate > i && !reads[mate]->umi
+            && reads[i]->pairs[j].count > max_count)
+          scale_pair_count(reads, i, j, max_count / reads[i]->pairs[j].count);
       }
       if (unpaired > max_count) reads[i]->read_count -= unpaired - max_count;
     }

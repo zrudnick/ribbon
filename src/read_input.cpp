@@ -1,4 +1,5 @@
 #include "ribbon.h"
+#include <string_view>
 
 // Turns BAM records into reads (CReadAln): strand from the tags, exons and
 // junctions from the CIGAR, junction checks against the MD tag and pairing of
@@ -12,7 +13,7 @@ extern std::string platform;
 extern bool tso_invasion_check;
 extern bool umi_start_piles_everywhere;
 extern bool require_umi_starts;  // off with --keep-paths-without-umi-starts
-extern std::unique_ptr<GFastaDb> g_fasta;
+extern GenomeFasta g_fasta;
 extern std::string cram_ref;
 extern bool fr_strand;
 extern bool rf_strand;
@@ -22,7 +23,6 @@ extern uint32_t junction_support;
 namespace ribbon {
 
   // To prevent repeated reallocation for each parsed read
-  static std::string pair_key;
 
   // Result of checking a mismatch position against the exon boundaries.
   enum JunctionScanResult { JS_OK, JS_VIOLATION, JS_OUT_OF_SEGS };
@@ -88,7 +88,7 @@ namespace ribbon {
 
   // Returns whether two exon-coordinate lists are identical (same count, same
   // start/end per exon).
-  bool exon_match(std::vector<GSeg>& prev_exons, GVec<GSeg>& exons) {
+  bool exon_match(SmallVec<GSeg, 2>& prev_exons, GVec<GSeg>& exons) {
     if (count_of(prev_exons) != exons.Count()) return false;
 
     for (int32_t i = 0; i < exons.Count(); i++) {
@@ -260,20 +260,19 @@ namespace ribbon {
   }
 
   // Records that read `r` is paired with the read at `partner_idx`, adding
-  // read_count to the existing pair_count entry if that partner is already
-  // known, otherwise adding a new pair_idx/pair_count entry.
+  // read_count to the count of that pair if it is already known, otherwise
+  // adding a new pair.
   static void add_or_update_pair(CReadAln *r, int32_t partner_idx,
                                  float read_count) {
     bool not_found = true;
-    for (int32_t i = 0; i < count_of(r->pair_idx); i++)
-      if (r->pair_idx[i] == partner_idx) {
-        r->pair_count[i] += read_count;
+    for (int32_t i = 0; i < count_of(r->pairs); i++)
+      if (r->pairs[i].mate == partner_idx) {
+        r->pairs[i].count += read_count;
         not_found = false;
         break;
       }
     if (not_found) { // we didn't see the pairing before
-      r->pair_idx.push_back(partner_idx);
-      r->pair_count.push_back(read_count);
+      r->pairs.push_back({partner_idx, read_count});
     }
   }
 
@@ -282,7 +281,7 @@ namespace ribbon {
   // n so its mate can find it later.
   static void process_pairs(ReadList& reads, int32_t read_idx,
                             GSamRecord& brec,
-                            std::unordered_map<std::string, int32_t>& hash_read,
+                            PairTable& hash_read,
                             int32_t curr_start, int32_t read_start, int32_t nh,
                             int32_t hi,
                             float read_count) {
@@ -292,51 +291,43 @@ namespace ribbon {
       int32_t mate_start = brec.mate_start();
       // If pairstart is in a previous bundle we don't care about it
       if (curr_start <= mate_start) {
-        // Build the key that identifies this read and its mate.
-        pair_key = brec.name();
-        // If we've seen the pair already <- we might not have seen it yet
-        // because the pair starts at the same place
+        uint64_t name_hash = std::hash<std::string_view>{}(brec.name());
+        // The mate starts before us (or at our start): look it up by its key
+        // (name, its start, hit index)
         if (mate_start <= read_start) {
-          // Look up the mate by its key (name, start and hit index).
-          pair_key += '-';
-          pair_key += std::to_string(mate_start);
-          pair_key += ".=";
-          // (!) this suffix actually speeds up the hash by improving
-          // distribution!
-          pair_key += std::to_string(hi);
-          auto mate_it = hash_read.find(pair_key.c_str());
+          auto mate_it = hash_read.find({name_hash, mate_start, hi});
           const int32_t *mate_idx_ptr =
               mate_it == hash_read.end() ? NULL : &mate_it->second;
-          // The pair was stored --> why wouldn't it be? : only in the case that
-          // the pair starts at the same position
+          // A mate folded into this very read (an identical copy) is no pair
           if (mate_idx_ptr) {
-            if (reads[*mate_idx_ptr]->nh > nh)
-              read_count = float(1) / reads[*mate_idx_ptr]->nh;
-            add_or_update_pair(reads[*mate_idx_ptr].get(), read_idx,
-                               read_count);
-            add_or_update_pair(reads[read_idx].get(), *mate_idx_ptr,
-                               read_count);
+            if (*mate_idx_ptr != read_idx) {
+              if (reads[*mate_idx_ptr]->nh > nh)
+                read_count = float(1) / reads[*mate_idx_ptr]->nh;
+              add_or_update_pair(reads[*mate_idx_ptr].get(), read_idx,
+                                 read_count);
+              add_or_update_pair(reads[read_idx].get(), *mate_idx_ptr,
+                                 read_count);
+            }
             hash_read.erase(mate_it);
+          } else if (mate_start == read_start) {
+            // Both mates start here and the mate comes after us: store
+            // ourselves for it (both mates have this same key)
+            hash_read.emplace(PairKey{name_hash, read_start, hi}, read_idx);
           }
         } else { // we might still see the pair in the future
-
           // Store this read under its own key so its mate can find it.
-          pair_key += '-';
-          pair_key += std::to_string(read_start); // this is the correct way
-          pair_key += ".=";
-          pair_key += std::to_string(hi);
-          hash_read.emplace(pair_key.c_str(), read_idx);
+          hash_read.emplace(PairKey{name_hash, read_start, hi}, read_idx);
         }
       }
     } //<-- if mate is mapped on the same chromosome
   }
 
-  // A hash of a read's strand, cell and UMI (see BundleData::reads_at_start);
-  // reads with equal keys are still compared field by field
-  static uint64_t read_copy_key(char strand, int32_t cell_id,
-                                const std::string& umi) {
-    uint64_t cell_strand = ((uint64_t)(uint32_t)cell_id << 8) | (uint8_t)strand;
-    return std::hash<std::string>{}(umi) ^ (cell_strand * 0x9E3779B97F4A7C15ULL);
+  // A key from a read's strand, cell and UMI number (see
+  // BundleData::reads_at_start); reads with equal keys are still compared
+  // field by field
+  static uint64_t read_copy_key(char strand, int32_t cell_id, int32_t umi) {
+    return ((uint64_t)(uint32_t)umi << 32)
+           ^ ((uint64_t)(uint32_t)cell_id << 8) ^ (uint8_t)strand;
   }
 
   // The bucket of a key in a table of 2^k heads: the top bits of the key
@@ -352,7 +343,7 @@ namespace ribbon {
   // the same key, can be copies.
   int32_t find_identical_read(BundleData& bundle, GSamRecord& brec,
                               char strand, int32_t cell_id,
-                              const std::string& umi, uint64_t key) {
+                              int32_t umi, uint64_t key) {
     // A new start: no stored read starts here yet
     if (bundle.reads_at_start_pos != (int32_t)brec.start) {
       bundle.reads_at_start.clear();
@@ -370,7 +361,7 @@ namespace ribbon {
       if (entries[e].key != key) continue;
       int32_t i = entries[e].read;
       CReadAln& read = *bundle.reads[i];
-      if (read.strand != strand || read.bc != cell_id || read.ub != umi)
+      if (read.strand != strand || read.bc != cell_id || read.umi != umi)
         continue;
       if (exon_match(read.segs, brec.exons)
           && junction_deletions_match(&read, brec.juncsdel))
@@ -410,7 +401,7 @@ namespace ribbon {
   // identical read that it duplicates), registers its junctions and their
   // support and pairs it with its mate (process_pairs).
   void process_read_in(int32_t curr_start, int32_t curr_end, BundleData& bundle,
-                       std::unordered_map<std::string, int32_t>& hash_read,
+                       PairTable& hash_read,
                        GReadAlnData& aln_data) {
     // Get the BAM record, the bundle lists and the properties of the alignment.
     GSamRecord& brec = *(aln_data.brec); // bam record
@@ -447,6 +438,15 @@ namespace ribbon {
                     .emplace(barcode, count_of(bundle.cell_name)).first;
     int32_t cell_id = cell_it->second;
 
+    // The same for the UMI, numbered from 1 (0: no UMI)
+    int32_t umi_id = 0;
+    if (umi && *umi) {
+      auto umi_it = bundle.umi_id.find(umi);
+      if (umi_it == bundle.umi_id.end())
+        umi_it = bundle.umi_id.emplace(umi, count_of(bundle.umi_id) + 1).first;
+      umi_id = umi_it->second;
+    }
+
     // In smartseq3 mode read 1 with umi has the same orientation as transcript
     if (smartseq3) {
       if (umi && strlen(umi)) { // read has UMI bar code
@@ -468,10 +468,9 @@ namespace ribbon {
     // A copy of a stored read (same alignment, cell and UMI) adds to that
     // read's count instead of making a new read. It still adds to read_count
     // below: copies are folded, not deduplicated.
-    std::string umi_str = umi ? umi : "";
-    uint64_t copy_key = read_copy_key(strand, cell_id, umi_str);
+    uint64_t copy_key = read_copy_key(strand, cell_id, umi_id);
     int32_t read_idx = find_identical_read(bundle, brec, strand, cell_id,
-                                           umi_str, copy_key);
+                                           umi_id, copy_key);
 
     // Extend the bundle to this alignment and count it.
     if (bundle.end < curr_end) {
@@ -484,11 +483,11 @@ namespace ribbon {
     if (read_idx < 0) { // a new read
 
       std::unique_ptr<CReadAln> new_read = std::make_unique<CReadAln>(
-          strand, nh, cell_id, umi, brec.start, brec.end);
+          strand, nh, cell_id, umi_id, brec.start, brec.end);
       new_read->is_read1 = (brec.flags() & BAM_FREAD1) != 0;
       new_read->has_mapped_mate = brec.isPaired()
           && (brec.flags() & BAM_FMUNMAP) == 0;
-      if (smartseq3 && umi && strlen(umi)) new_read->umi_strand = strand;
+      if (smartseq3 && umi_id) new_read->umi_strand = strand;
       read = new_read.get();
 
       process_exons(read, brec, junction, aln_data, strand);
@@ -564,20 +563,37 @@ namespace ribbon {
     int64_t control_like = 0;     // GGG 21-24 bp upstream (local background)
   };
 
+  // The genome bases start..end (1-based, inclusive) of chrom, upper case, read
+  // from the FASTA (malloc'ed, the caller frees it); NULL if chrom is not in
+  // the genome. Shorter than asked at the end of the chromosome.
+  char *fetch_bases(faidx_t *genome, const char *chrom, int64_t start,
+                    int64_t end) {
+    if (!faidx_has_seq(genome, chrom)) return NULL;
+    hts_pos_t len = 0;
+    char *bases = faidx_fetch_seq64(genome, chrom, start - 1, end - 1, &len);
+    for (hts_pos_t i = 0; bases && i < len; i++)
+      bases[i] = toupper(bases[i]);
+    return bases;
+  }
+
   // True if the 4 genome bases from from to from + 3 (1-based) contain GGG on
   // the strand (CCC on the forward strand for '-').
-  static bool has_ggg(GFaSeqGet *seq, int64_t from, char strand) {
-    if (from < 1 || (seq->getseqlen() > 0 && from + 3 > seq->getseqlen()))
-      return false;
-    const char *bases = seq->getRange(from, from + 3);
+  static bool has_ggg(faidx_t *genome, const std::string& chrom, int64_t from,
+                      char strand) {
+    if (from < 1) return false;
+    char *bases = fetch_bases(genome, chrom.c_str(), from, from + 3);
     if (!bases) return false;
-    char g = strand == '+' ? 'G' : 'C';
-    int32_t run = 0;
-    for (int32_t i = 0; i < 4; i++) {
-      run = (toupper(bases[i]) == g) ? run + 1 : 0;
-      if (run == 3) return true;
+    bool found = false;
+    if (strlen(bases) == 4) {
+      char g = strand == '+' ? 'G' : 'C';
+      int32_t run = 0;
+      for (int32_t i = 0; i < 4 && !found; i++) {
+        run = (bases[i] == g) ? run + 1 : 0;
+        found = run == 3;
+      }
     }
-    return false;
+    free(bases);
+    return found;
   }
 
   // Reads the first alignments of each input file (about max_reads in all,
@@ -586,7 +602,7 @@ namespace ribbon {
   // trace of TSO strand invasion, against the same 4 bases 20 bp further
   // upstream.
   static PlatformSample sample_reads(const std::vector<std::string>& in_files,
-                                     GFastaDb *genome) {
+                                     faidx_t *genome) {
     const int64_t max_reads = 2000000;
     const int64_t enough_molecules = 50000;
     PlatformSample sample;
@@ -595,7 +611,7 @@ namespace ribbon {
       GSamReader reader(file.c_str(), cram_ref.empty() ? NULL : cram_ref.c_str());
       int64_t budget = max_reads / count_of(in_files);
       std::string chrom;
-      GFaSeqGet *seq = NULL;
+      bool chrom_in_genome = false;
       GSamRecord *brec;
       while (budget > 0 && sample.molecules < enough_molecules
              && (brec = reader.next()) != NULL) {
@@ -604,7 +620,7 @@ namespace ribbon {
             || (brec->flags() & BAM_FSUPPLEMENTARY)) continue;
         if (chrom != brec->refName()) {
           chrom = brec->refName();
-          seq = genome ? genome->fetch(chrom.c_str()) : NULL;
+          chrom_in_genome = genome && faidx_has_seq(genome, chrom.c_str());
         }
         if (is_mitochondrial(chrom)) continue;
         budget--; sample.reads++;
@@ -622,12 +638,12 @@ namespace ribbon {
             + strand + ":" + std::to_string(five_prime);
         if (!seen.insert(key).second) continue;
         sample.molecules++;
-        if (!seq) continue;
+        if (!chrom_in_genome) continue;
         // The 4 bases upstream on the strand, and the control 20 bp further
         int64_t up = strand == '+' ? five_prime - 4 : five_prime + 1;
         int64_t control = strand == '+' ? up - 20 : up + 20;
-        sample.invasion_like += has_ggg(seq, up, strand);
-        sample.control_like += has_ggg(seq, control, strand);
+        sample.invasion_like += has_ggg(genome, chrom, up, strand);
+        sample.control_like += has_ggg(genome, chrom, control, strand);
       }
     }
     return sample;
@@ -648,7 +664,7 @@ namespace ribbon {
     // Below this share of UMI reads, a transcript without UMI starts is often
     // real, so we warn that the UMI-start rule may cost transcripts
     const double low_umi_percent = 5;
-    GFastaDb *genome = g_fasta.get();
+    faidx_t *genome = g_fasta.get();
     std::string reason;
 
     // The input files must exist before we sample them (FileIO::add checks
@@ -764,8 +780,22 @@ void FileIO::push_pending(std::unique_ptr<InputRecord> rec) {
 // must not go back to an earlier chromosome: that would interleave the
 // files, so we stop with an error instead.
 void FileIO::read_into_pending(int32_t file_idx) {
-  GSamRecord *brec = readers[file_idx]->next();
-  if (brec == NULL) return;
+  // Reuse a spare record if we have one, otherwise make a new one
+  std::unique_ptr<InputRecord> rec;
+  if (!spare_recs.empty()) {
+    rec = std::move(spare_recs.back());
+    spare_recs.pop_back();
+    if (!readers[file_idx]->next_into(*rec->brec)) {
+      spare_recs.push_back(std::move(rec));
+      return;
+    }
+    rec->file_idx = file_idx;
+  } else {
+    GSamRecord *new_brec = readers[file_idx]->next();
+    if (new_brec == NULL) return;
+    rec = std::make_unique<InputRecord>(new_brec, file_idx, 0);
+  }
+  GSamRecord *brec = rec->brec.get();
   int32_t rank = rank_of(file_idx, brec);
 
   // Check the order of a stream (one file alone is read as it is).
@@ -778,12 +808,12 @@ void FileIO::read_into_pending(int32_t file_idx) {
                      ? ref_order[last_rank[file_idx]] : "unplaced reads")
               + ").\nWith several input files, index each of them "
                 "(samtools index) or sort them (samtools sort).";
-      delete brec;
       return;
     }
     last_rank[file_idx] = rank;
   }
-  push_pending(std::make_unique<InputRecord>(brec, file_idx, rank));
+  rec->ref_rank = rank;
+  push_pending(std::move(rec));
 }
 
 // Builds the merge order of the chromosomes (the first file's header order,
@@ -826,8 +856,8 @@ void FileIO::load_next_chromosome() {
 // the returned record came from. Returns NULL once every file is exhausted,
 // or on an error (then error is set).
 GSamRecord *FileIO::next() {
-  // Must free old current record first
-  current_rec.reset();
+  // The previous record is done: keep it to read a later alignment into
+  if (current_rec) spare_recs.push_back(std::move(current_rec));
   if (!error.empty()) return NULL;
   if (by_index) load_next_chromosome();
   if (pending_recs.empty()) return NULL;

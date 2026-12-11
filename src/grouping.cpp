@@ -106,10 +106,10 @@ namespace ribbon {
                                            PerStrand<int32_t>& last_link_id,
                                            AssemblyState& state) {
     // Unlink the read and its mate.
-    reads[read_idx]->pair_idx[pair_slot] = -1;
-    for (int32_t j = 0; j < count_of(reads[mate_idx]->pair_idx); j++)
-      if (reads[mate_idx]->pair_idx[j] == read_idx) {
-        reads[mate_idx]->pair_idx[j] = -1;
+    reads[read_idx]->pairs[pair_slot].mate = -1;
+    for (int32_t j = 0; j < count_of(reads[mate_idx]->pairs); j++)
+      if (reads[mate_idx]->pairs[j].mate == read_idx) {
+        reads[mate_idx]->pairs[j].mate = -1;
         break;
       }
 
@@ -547,7 +547,7 @@ namespace ribbon {
     float single_count = reads[read_idx]->read_count;
 
     // Place the read once for each pair that it is part of.
-    for (int32_t pair_slot = 0; pair_slot < count_of(reads[read_idx]->pair_idx);
+    for (int32_t pair_slot = 0; pair_slot < count_of(reads[read_idx]->pairs);
          pair_slot++) {
       // Each pair is handled independently of the previous one, so we reset
       // strand every time: the mate may change it.
@@ -556,7 +556,7 @@ namespace ribbon {
       // Check if we've seen read's pair and if yes get its read_link_id; at
       // the least get read's pair strand if available
       // pair read number
-      int32_t mate_idx = reads[read_idx]->pair_idx[pair_slot];
+      int32_t mate_idx = reads[read_idx]->pairs[pair_slot].mate;
 
       // Read pair still exists and it wasn't deleted -> false keep elminates
       // all these cases
@@ -571,11 +571,11 @@ namespace ribbon {
             strand = mate_strand; // assign strand of pair to read
           // Conflicting strands -> un-pair reads in the hope that one is right
           } else if (mate_strand != '.') {
-            reads[read_idx]->pair_idx[pair_slot] = -1;
+            reads[read_idx]->pairs[pair_slot].mate = -1;
             // Also unpair read mate_idx to read_idx
-            for (int32_t j = 0; j < count_of(reads[mate_idx]->pair_idx); j++)
-              if (reads[mate_idx]->pair_idx[j] == read_idx) {
-                reads[mate_idx]->pair_idx[j] = -1;
+            for (int32_t j = 0; j < count_of(reads[mate_idx]->pairs); j++)
+              if (reads[mate_idx]->pairs[j].mate == read_idx) {
+                reads[mate_idx]->pairs[j].mate = -1;
                 break;
               }
             mate_idx = -1;
@@ -585,7 +585,7 @@ namespace ribbon {
         if (mate_idx > -1) { // reads didn't get split
 
           // Update single count of read here
-          single_count -= reads[read_idx]->pair_count[pair_slot];
+          single_count -= reads[read_idx]->pairs[pair_slot].count;
 
           int32_t read_link_id = last_link_id[strand];
 
@@ -624,7 +624,7 @@ namespace ribbon {
           }
 
           // Place the read, with the coverage of this pair, in the groups.
-          double read_coverage = reads[read_idx]->pair_count[pair_slot];
+          double read_coverage = reads[read_idx]->pairs[pair_slot].count;
           ReadPlacement placement = {read_idx, mate_idx, pair_slot,
                                      (float)read_coverage, strand,
                                      read_link_id};
@@ -663,14 +663,14 @@ namespace ribbon {
   // (unless the mate's strand came from its UMI).
   void unpair_read(ReadList& reads, int32_t read_idx) {
     CReadAln& read = *reads[read_idx];
-    for (int32_t p = 0; p < count_of(read.pair_idx); p++) {
-      int32_t mate_idx = read.pair_idx[p];
+    for (int32_t p = 0; p < count_of(read.pairs); p++) {
+      int32_t mate_idx = read.pairs[p].mate;
       if (mate_idx > -1) {
-        read.pair_idx[p] = -1;
+        read.pairs[p].mate = -1;
         // Also unpair read np to n
-        for (int32_t j = 0; j < count_of(reads[mate_idx]->pair_idx); j++)
-          if (reads[mate_idx]->pair_idx[j] == read_idx) {
-            reads[mate_idx]->pair_idx[j] = -1;
+        for (int32_t j = 0; j < count_of(reads[mate_idx]->pairs); j++)
+          if (reads[mate_idx]->pairs[j].mate == read_idx) {
+            reads[mate_idx]->pairs[j].mate = -1;
             break;
           }
         // Remove strand for pair read if single exon ? is strand
@@ -697,8 +697,8 @@ namespace ribbon {
                          BpCoverage& bp_coverage) {
     CReadAln& read = *reads[read_idx];
     bool keep_strand = false;
-    for (int32_t p = 0; p < count_of(read.pair_idx); p++) {
-      int32_t mate_idx = read.pair_idx[p];
+    for (int32_t p = 0; p < count_of(read.pairs); p++) {
+      int32_t mate_idx = read.pairs[p].mate;
       if (mate_idx > -1 && read_idx < mate_idx) {
         if (!count_of(reads[mate_idx]->juncs)) {
           if (reads[mate_idx]->strand == read.strand) {
@@ -729,10 +729,10 @@ namespace ribbon {
   double new_fragment_count(ReadList& reads, int32_t read_idx) {
     CReadAln& read = *reads[read_idx];
     double single_count = read.read_count;
-    for (int32_t i = 0; i < count_of(read.pair_idx); i++) {
-      if (read.pair_idx[i] != -1 && read_idx > read.pair_idx[i]
-          && reads[read.pair_idx[i]]->nh) {
-        single_count -= read.pair_count[i];
+    for (int32_t i = 0; i < count_of(read.pairs); i++) {
+      if (read.pairs[i].mate != -1 && read_idx > read.pairs[i].mate
+          && reads[read.pairs[i].mate]->nh) {
+        single_count -= read.pairs[i].count;
       }
     }
     return single_count;
@@ -861,7 +861,7 @@ namespace ribbon {
             read.strand = '.';
         // Unspliced: a later mate has to support the strand
         } else if (!count_of(read.juncs) && read.strand != '.') {
-          if (count_of(read.pair_idx)
+          if (count_of(read.pairs)
               && !mates_keep_strand(reads, read_idx, ref_start, bp_coverage))
             read.strand = '.';
         }

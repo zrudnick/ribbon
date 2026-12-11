@@ -15,6 +15,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
+#ifdef __GLIBC__
+#include <malloc.h> // malloc_trim
+#endif
 #include <filesystem>
 #include <map>
 #include <string>
@@ -150,7 +153,7 @@ std::unordered_set<std::string> excluded_seqs;
 int32_t n_threads = 1;
 // --fasta: the genome used to choose the platform and to recognize TSO strand
 // invasion (choose_platform, is_tso_strand_invasion)
-std::unique_ptr<GFastaDb> g_fasta;
+GenomeFasta g_fasta;
 std::string guide_gff; // -G option
 std::string out_fname;
 std::string out_dir;
@@ -319,7 +322,7 @@ namespace ribbon {
     // Keep track of the number of read alignments per chromosome [ref_id]
     std::vector<int32_t> aln_counts;
     // The read_name:pos:hit_index => reads index
-    std::unordered_map<std::string, int32_t> hash_read;
+    PairTable hash_read;
     GList<GffObj> *guides = NULL; // list of transcripts on a specific reference
     int32_t curr_start = 0, curr_end = 0;
     int32_t first_guide_idx = 0;
@@ -432,15 +435,16 @@ namespace ribbon {
           bundle->get_ready(curr_start, curr_end);
           // The bundle's genomic sequence for the strand-invasion check
           if (tso_invasion_check) {
-            GFaSeqGet *fa_seq = g_fasta->fetch(bundle->ref_seq.c_str());
-            if (fa_seq == NULL) {
+            // Only the bundle's range is read from the FASTA
+            bundle->tso_gseq = fetch_bases(g_fasta.get(),
+                                           bundle->ref_seq.c_str(),
+                                           bundle->start, bundle->end);
+            if (bundle->tso_gseq == NULL) {
               log_error("no sequence for %s in the genome FASTA",
                         bundle->ref_seq.c_str());
               input_error = true;
               break;
             }
-            bundle->tso_gseq = fa_seq->copyRange(bundle->start, bundle->end,
-                                                 false, true);
           }
         } // have alignments to process
 
@@ -449,6 +453,11 @@ namespace ribbon {
 
         // Switch to the guides of the new chromosome.
         if (chr_changed) {
+#ifdef __GLIBC__
+          // Give the memory freed so far back to the system (glibc keeps it
+          // in its per-thread pools otherwise, so memory would only grow)
+          malloc_trim(0);
+#endif
           if (guided) {
             num_guides = 0;
             guides = NULL;
@@ -651,7 +660,7 @@ namespace ribbon {
       gff_reader.setRefAlphaSorted(); // alphabetical sorting of RefSeq IDs
       gff_reader.showWarnings(RIBBON_DEBUG);
 
-      // Keep attributes, merge close exons, no exon attributes
+      // No attributes (ribbon uses none), merge close exons
       gff_reader.readAll(false, true, true);
 
       // The guides are in gff_reader.gflst, sorted by chromosome and start-end

@@ -30,8 +30,16 @@ source_files = files([
     '../htslib-1.22/version.sh',
 ])
 
-# Get all C source files (this will make rebuilds more accurate)
-c_source_files = run_command('find', source_dir + '/../htslib-1.22', '-name', '*.c', '-o', '-name', '*.h', '-i', '-name', '*.in', check: false)
+# Get all C source files, so that a changed htslib file rebuilds htslib. Not
+# the headers that configure and make write into the source tree: they are
+# outputs of the build, not sources. (Patterns, not paths: meson would redo its
+# setup whenever a file named in run_command changes.)
+c_source_files = run_command('find', source_dir + '/../htslib-1.22',
+    '(', '-name', '*.c', '-o', '-name', '*.h', '-o', '-name', '*.in', ')',
+    '!', '-path', '*/htslib-1.22/config.h',
+    '!', '-path', '*/htslib-1.22/config_vars.h',
+    '!', '-path', '*/htslib-1.22/version.h',
+    check: false)
 if c_source_files.returncode() == 0
     # Add the source files if find command succeeded
     source_files += files(c_source_files.stdout().strip().split('\n'))

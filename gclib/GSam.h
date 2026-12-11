@@ -58,6 +58,20 @@ class GSamRecord: public GSeg {
    bool hasIntrons() { return has_Introns; }
    //created from a reader:
    void bfree_on_delete(bool b_free=true) { novel=b_free; }
+   // Takes a new alignment that was read into this record's own bam1_t:
+   // resets the coordinates and flags and sets them up again, keeping the
+   // memory of the exon lists (for reusing records, see GSamReader::next_into)
+   void reload(sam_hdr_t* b_header) {
+     bool owns_b=novel;
+     iflags=0;
+     novel=owns_b;
+     b_hdr=b_header;
+     start=0; end=0;
+     exons.setCount(0);
+     juncsdel.setCount(0);
+     clipL=0; clipR=0; mapped_len=0;
+     setupCoordinates();
+   }
    GSamRecord() { }
    GSamRecord(bam1_t* from_b, sam_hdr_t* b_header=NULL, bool takeOver=true):b(from_b), b_hdr(b_header),
 		   exons(1),juncsdel(1) {
@@ -520,6 +534,16 @@ class GSamReader {
       }
       bam_destroy1(b);
       return NULL;
+   }
+
+   // Reads the next alignment into rec, a record made by next() (it owns its
+   // bam1_t), reusing its bam1_t and exon lists; false at the end
+   bool next_into(GSamRecord& rec) {
+     if (hts_file==NULL)
+       GError("Warning: GSamReader::next_into() called with no open file.\n");
+     if (readNext(rec.get_b()) < 0) return false;
+     rec.reload(hdr);
+     return true;
    }
 
    bool next(GSamRecord& rec) {

@@ -52,6 +52,12 @@
       it also lets ribbon tell Smart-seq3 from Smart-seq3xpress. It is also the reference
       for CRAM input.
     </p>
+    <p>
+      ribbon reads the genome through its index (<code>.fai</code>), one region at a time,
+      so the genome adds almost no memory. Without an index, ribbon makes one next to the
+      FASTA; if that folder is read-only, index the genome first with
+      <code>samtools faidx</code>. A bgzip-compressed genome (<code>.fa.gz</code>) works too.
+    </p>
   </div>
 
   <div class="option" id="guide">

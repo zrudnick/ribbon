@@ -452,7 +452,7 @@ namespace ribbon {
                             float strand_prop,
                             std::vector<std::vector<int32_t>>& read_nodes,
                             ReadList& reads, int32_t read_idx,
-                            std::vector<std::vector<int32_t>>& read_group,
+                            std::vector<SmallVec<int32_t, 2>>& read_group,
                             std::vector<int32_t>& merge_map,
                             PerStrand<std::vector<int32_t>>& group_to_pre_graph_segment,
                             PerStrand<SegmentNodesList>& segment_nodes,

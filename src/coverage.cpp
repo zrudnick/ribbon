@@ -37,10 +37,10 @@ namespace ribbon {
 
     // Start with the whole read count as unpaired, then subtract the pairs.
     float single_count = reads[read_idx]->read_count;
-    for (int32_t i = 0; i < count_of(reads[read_idx]->pair_idx); i++) {
-      single_count -= reads[read_idx]->pair_count[i];
-      if (reads[read_idx]->pair_idx[i] <= read_idx) { // pair comes before
-        int32_t mate_idx = reads[read_idx]->pair_idx[i];
+    for (int32_t i = 0; i < count_of(reads[read_idx]->pairs); i++) {
+      single_count -= reads[read_idx]->pairs[i].count;
+      if (reads[read_idx]->pairs[i].mate <= read_idx) { // pair comes before
+        int32_t mate_idx = reads[read_idx]->pairs[i].mate;
         int32_t mate_seg_count = count_of(reads[mate_idx]->segs);
         int32_t read_seg_count = count_of(reads[read_idx]->segs);
         char mate_strand = reads[mate_idx]->strand;
@@ -117,7 +117,7 @@ namespace ribbon {
           add_coverage_diff(bp_coverage, merged_strand, start
                             - bundle->start,
                             end - bundle->start + 1,
-                            reads[read_idx]->pair_count[i]);
+                            reads[read_idx]->pairs[i].count);
         }
       }
     }

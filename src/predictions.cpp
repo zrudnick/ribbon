@@ -876,10 +876,10 @@ namespace ribbon {
                                            bool skip_invasion = false) {
     PerStrand<ReadStarts> umi_starts;
     // (5' end, cell, UMI) -> weight, for by_molecule
-    PerStrand<std::map<std::tuple<int32_t, int32_t, std::string>, float>>
+    PerStrand<std::map<std::tuple<int32_t, int32_t, int32_t>, float>>
         molecules;
     for (const auto& read : bundle->reads) {
-      if (read->ub.empty() || !read->is_read1) continue;
+      if (!read->umi || !read->is_read1) continue;
       char strand = read->umi_strand;
       if (strand != '+' && strand != '-') continue;
       int32_t five_prime = strand == '+' ? read->start : read->end;
@@ -890,7 +890,7 @@ namespace ribbon {
             {five_prime, read->read_count});
         continue;
       }
-      float& weight = molecules[strand][{five_prime, read->bc, read->ub}];
+      float& weight = molecules[strand][{five_prime, read->bc, read->umi}];
       weight = std::max(weight, 1.0f / std::max<int16_t>(read->nh, 1));
     }
 
@@ -1126,7 +1126,7 @@ namespace ribbon {
 
     // The junctions (exon end, next exon start) of the novel predictions
     using Junction = std::pair<int32_t, int32_t>;
-    using Evidence = std::tuple<int32_t, int32_t, int32_t, std::string>;
+    using Evidence = std::tuple<int32_t, int32_t, int32_t, int32_t>;
     std::map<Junction, std::set<Evidence>> evidence;
     for (const auto& p : predictions) {
       if (!p->flag || p->t_eq || count_of(p->exons) < 2) continue;
@@ -1139,10 +1139,10 @@ namespace ribbon {
     // aligned blocks)
     for (const auto& read : bundle->reads) {
       if (!read->nh || count_of(read->segs) < 2) continue;
-      bool is_molecule = smartseq3 && !read->ub.empty();
+      bool is_molecule = smartseq3 && read->umi;
       Evidence piece = is_molecule
-          ? Evidence(read->bc, -1, read->umi_strand, read->ub)
-          : Evidence(read->bc, read->start, read->end, "");
+          ? Evidence(read->bc, -1, read->umi_strand, read->umi)
+          : Evidence(read->bc, read->start, read->end, 0);
       for (int32_t i = 0; i + 1 < count_of(read->segs); i++) {
         auto it = evidence.find({read->segs[i].end, read->segs[i + 1].start});
         if (it != evidence.end()) it->second.insert(piece);
@@ -1177,13 +1177,13 @@ namespace ribbon {
   // of its read 1s (copies usually share it); one without a read 1 here has
   // five_prime -1.
   std::vector<UmiMolecule> collect_umi_molecules(BundleData *bundle) {
-    std::map<std::tuple<int32_t, std::string, char>, UmiMolecule> by_key;
-    std::map<std::tuple<int32_t, std::string, char>,
+    std::map<std::tuple<int32_t, int32_t, char>, UmiMolecule> by_key;
+    std::map<std::tuple<int32_t, int32_t, char>,
              std::map<int32_t, float>> read1_ends;
     for (const auto& read : bundle->reads) {
-      if (read->ub.empty()) continue;
+      if (!read->umi) continue;
       if (read->umi_strand != '+' && read->umi_strand != '-') continue;
-      auto key = std::make_tuple(read->bc, read->ub, read->umi_strand);
+      auto key = std::make_tuple(read->bc, read->umi, read->umi_strand);
       UmiMolecule& molecule = by_key[key];
       molecule.cell = read->bc;
       molecule.strand = read->umi_strand;

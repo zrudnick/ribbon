@@ -880,8 +880,11 @@ return -1; //not found
 }
 
 template <class OBJ> void GPVec<OBJ>::Pack()  {
- for (int i=fCount-1; i>=0; i--)
-    if (fList[i]==NULL) Delete(i); //shift rest of fList content accordingly
+ // Move the non-NULL items forward in one pass (the NULL slots own nothing)
+ int kept=0;
+ for (int i=0; i<fCount; i++)
+    if (fList[i]!=NULL) fList[kept++]=fList[i];
+ fCount=kept;
 }
 
 template <class OBJ> void GPVec<OBJ>::setCount(int NewCount) {

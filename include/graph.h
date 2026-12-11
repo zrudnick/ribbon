@@ -98,8 +98,9 @@ namespace ribbon {
     // Union-find root array: link_id_root[c] is the canonical link_id
     // that c has been merged into
     std::vector<int32_t> link_id_root;
-    // One std::vector<int> per read, listing the groups it belongs to
-    std::vector<std::vector<int32_t>> read_group;
+    // One list per read of the groups it belongs to (usually one or two, which
+    // SmallVec keeps without a heap block)
+    std::vector<SmallVec<int32_t, 2>> read_group;
 
     // Junction coordinates seen as a guide-derived group boundary while
     // assigning reads to groups; consulted (and cleared) when merging

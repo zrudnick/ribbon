@@ -513,14 +513,15 @@ char* rstrchr(char* str, char ch) {  /* returns a pointer to the rightmost
     -- even when it's abnormally long
   */
 char* fgetline(char* & buf, int& buf_cap, FILE *stream, off_t* f_pos, int* linelen) {
-  //reads a char at a time until \n and/or \r are encountered
+  //reads a char at a time until \n and/or \r are encountered; unlocked,
+  //as only one thread reads a given file (locked getc is slow with threads)
   int c=0;
   GDynArray<char> arr(buf, buf_cap);
   off_t fpos=(f_pos!=NULL) ? *f_pos : 0;
-  while ((c=getc(stream))!=EOF) {
+  while ((c=getc_unlocked(stream))!=EOF) {
     if (c=='\n' || c=='\r') {
        if (c=='\r') {
-         if ((c=getc(stream))!='\n') ungetc(c,stream);
+         if ((c=getc_unlocked(stream))!='\n') ungetc(c,stream);
                                 else fpos++;
          }
        fpos++;
@@ -542,16 +543,17 @@ char* fgetline(char* & buf, int& buf_cap, FILE *stream, off_t* f_pos, int* linel
 
 char* GLineReader::getLine(FILE* stream, off_t& f_pos) {
    if (pushed) { pushed=false; return buf(); }
-   //reads a char at a time until \n and/or \r are encountered
+   //reads a char at a time until \n and/or \r are encountered; unlocked,
+   //as only one thread reads a given file (locked getc is slow with threads)
    int c=0;
    textlen=0;
    buf.Reset(); //len = 0
-   while ((c=getc(stream))!=EOF) {
+   while ((c=getc_unlocked(stream))!=EOF) {
      if (c=='\n' || c=='\r') {
        textlen=buf.Count();
        buf.Push('\0');
        if (c=='\r') { //DOS file -- special case
-         if ((c=getc(stream))!='\n') ungetc(c,stream);
+         if ((c=getc_unlocked(stream))!='\n') ungetc(c,stream);
                                 else f_pos++;
          }
        f_pos++;

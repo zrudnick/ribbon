@@ -69,7 +69,7 @@ extern std::string quant_dir;
 extern std::unordered_set<std::string> excluded_seqs;
 extern int32_t n_threads;
 // --fasta (see choose_platform in read_input.cpp)
-extern std::unique_ptr<GFastaDb> g_fasta;
+extern GenomeFasta g_fasta;
 // --mito (see is_mitochondrial in utils.cpp)
 extern std::string mito_name;
 extern std::string guide_gff;
@@ -322,8 +322,16 @@ namespace ribbon {
       fprintf(stderr, "error: -m must be at least 30\n");
       exit(1);
     }
-    if (!fasta_path.empty())
-      g_fasta = std::make_unique<GFastaDb>(fasta_path.c_str());
+    if (!fasta_path.empty()) {
+      // htslib reads the index (.fai), or builds and saves it next to the FASTA
+      g_fasta.reset(fai_load(fasta_path.c_str()));
+      if (!g_fasta) {
+        fprintf(stderr, "error: cannot read the genome %s or its index; if "
+                "its folder is read-only, index it first (samtools faidx)\n",
+                fasta_path.c_str());
+        exit(1);
+      }
+    }
     // CRAM input is decoded with --cram-ref, or else the --fasta genome
     cram_ref = !cram_ref_path.empty() ? cram_ref_path : fasta_path;
     if (!exclude_str.empty()) {
