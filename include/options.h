@@ -5,7 +5,7 @@
 // Command-line parsing: process_options reads the options into the global
 // parameters of the run.
 
-#define VERSION "0.1.1"
+#define VERSION "0.1.2"
 
 namespace ribbon {
   void process_options(int32_t argc, char *argv[],
