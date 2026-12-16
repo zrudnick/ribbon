@@ -29,22 +29,22 @@
   <p class="subtitle">Install from Bioconda, or build from source.</p>
 
   <h2>Bioconda</h2>
-  <pre><code>conda install -c bioconda ribbon</code></pre>
-  <div class="note">
-    <p>The Bioconda package is under review and not available yet. Until then, build from source.</p>
-  </div>
+  <pre><code>conda create -n ribbon -c conda-forge -c bioconda ribbon
+conda activate ribbon</code></pre>
+  <p>or, to add ribbon to an existing environment:</p>
+  <pre><code>conda install -c conda-forge -c bioconda ribbon</code></pre>
 
   <h2>From source</h2>
   <p>
     ribbon uses the <code>meson</code> build system. System dependencies are required for
     <code>zlib</code>, <code>bz2</code>, and <code>lzma</code> (meson will try to build
     <code>zlib</code> and <code>bz2</code> via wrapdb if they aren't found on the system).
-    You'll also need a C++17 compiler, <code>meson</code> and <code>ninja</code>.
+    You will also need a C++17 compiler, <code>meson</code> and <code>ninja</code>.
   </p>
   <pre><code>git clone https://github.com/zrudnick/ribbon.git
 cd ribbon
 ./build.sh</code></pre>
-  <p>or, by hand:</p>
+  <p><code>./build.sh</code> runs the following commands, which may also be run by hand:</p>
   <pre><code>meson setup build --buildtype=release
 ninja -C build</code></pre>
   <p>This produces the executable <code>build/ribbon</code>. Check it with <code>build/ribbon --version</code>.</p>

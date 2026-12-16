@@ -26,56 +26,38 @@
 
 <main>
   <h1>ribbon</h1>
-  <p class="subtitle">Transcript assembly for single-cell RNA-seq, pooled over the cells and reported for each cell.</p>
+  <p class="subtitle">Transcriptome assembly and quantification for full-length scRNA-seq.</p>
 
   <div class="badge-row">
     <span class="badge">C++</span>
-    <span class="badge">Smart-seq2 / Smart-seq3 / Smart-seq3xpress</span>
     <span class="badge">MIT License</span>
   </div>
 
   <p>
-    ribbon assembles transcripts from full-length single-cell RNA-seq reads aligned to a
-    genome. It builds each gene's splice graph from the reads of all cells together, then
-    finds the transcripts of every cell on that shared graph. The result is one set of
-    transcripts for the whole dataset, with the coverage of each transcript in each cell
-    where it is expressed.
+    ribbon assembles transcripts from full-length scRNA-seq reads aligned to a
+    genome. It uses evidence from all cells to enable transcript assembly for individual cells,
+    even when coverage is sparse, and uses UMI tags when available to improve assemblies
+    and transcript expression estimation.
   </p>
   <p>
-    ribbon works de novo, or guided by a reference annotation, which names the transcripts
-    that match a known one. It reads the cell barcodes (and, for Smart-seq3, the UMIs) that
-    tools such as <a href="https://github.com/sdparekh/zUMIs">zUMIs</a> add to the alignments.
-  </p>
-
-  <h2>Why pool over cells?</h2>
-  <p>
-    A single cell has few reads per gene, often too few to see every exon and junction of a
-    transcript. Pooled over many cells, the same transcripts are well covered. ribbon uses
-    the pooled reads to decide which exons and junctions exist, and each cell's own reads to
-    decide which transcripts that cell expresses.
+    ribbon works de novo, or guided by a reference annotation. It takes barcoded genomic alignments
+    as input, and produces a GTF file containing every assembled transcript with per-cell coverage.
+    Optionally, users can also request demultiplexed (per-cell) GTF files and quantification tables with 
+    read counts per transcript and cell.
   </p>
 
   <h2>Libraries</h2>
+  <p>ribbon works with any genomic alignments tagged with cell barcodes, including the following
+     library protocols. It detects the library protocol automatically, or you can set it yourself; see <a href="cli-library.html">Library</a>.</p>
   <ul>
-    <li><strong>Smart-seq2</strong> and other libraries without UMIs.</li>
-    <li><strong>Smart-seq3</strong>: reads with a UMI mark the 5&prime; end and the strand of
-      their molecule; PCR copies of a molecule count once.</li>
-    <li><strong>Smart-seq3xpress</strong>: as Smart-seq3.</li>
-  </ul>
-  <p>ribbon chooses the library from the reads; see <a href="cli-library.html">Library</a>.</p>
-
-  <h2>Where to go next</h2>
-  <ul>
-    <li><a href="installation.html">Installation</a>: install from Bioconda or build from source.</li>
-    <li><a href="quick-start.html">Quick start</a>: from aligned reads to transcripts per cell.</li>
-    <li><a href="cli-input.html">Command-line interface</a>: every option.</li>
-    <li><a href="output-gtf.html">Output</a>: what ribbon writes.</li>
+    <li><strong>Smart-seq/Smart-seq2/Smart-seq4</strong>: no UMIs.</li>
+    <li><strong>Smart-seq3/SmartSeq3xpress</strong>: some reads carry a UMI at the 5&prime; end of the transcript.</li>
+    <li><strong>Other full-length barcoded protocols</strong></li>
   </ul>
 
   <h2>Getting help</h2>
   <p>
-    Run <code>ribbon --help</code> to see all available options. For issues or
-    questions, please <a href="https://github.com/zrudnick/ribbon/issues">open an issue</a>
+    For issues or questions, please <a href="https://github.com/zrudnick/ribbon/issues">open an issue</a>
     on GitHub, or reach out at <a href="mailto:zrudnic1@jh.edu">zrudnic1@jh.edu</a>.
   </p>
   <div id="pager"></div>

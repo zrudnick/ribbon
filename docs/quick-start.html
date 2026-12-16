@@ -26,23 +26,29 @@
 
 <main>
   <h1>Quick start</h1>
-  <p class="subtitle">From aligned reads to transcripts in every cell.</p>
-
-  <h2>1. Align the reads</h2>
-  <p>
-    ribbon needs reads aligned to the genome with a spliced aligner, in coordinate-sorted
-    BAM (or CRAM) files, with each read's cell barcode in its <code>BC</code> tag and, for
-    Smart-seq3, its UMI in the <code>UB</code> tag.
-    <a href="https://github.com/sdparekh/zUMIs">zUMIs</a> writes such a BAM; with other
-    pipelines, add the tags yourself. The reads of all cells can be in one file or spread
-    over several.
+  <p class="subtitle">Done with installation? Next steps: genome alignment, transcriptome
+    assembly and quantification, and finally, your own downstream analysis!
   </p>
 
-  <h2>2. Run ribbon</h2>
-  <pre><code># the library protocol is recognized from the reads
+  <h2>Step 1: Align reads to the genome</h2>
+  <p>
+    ribbon consumes spliced genomic alignments of full-length scRNA-seq reads, in coordinate-sorted
+    BAM (or CRAM) files. The cell barcode for each read must be stored in the <code>BC</code> tag and,
+    when available, the UMI must be stored in the <code>UB</code> tag. ribbon accepts one or more BAM
+    files, so cells can be stored together or split across files.
+  </p>
+  <p> 
+    We recommend using
+    <a href="https://github.com/sdparekh/zUMIs">zUMIs</a> for alignment, which automatically writes BAM files
+    in the required format. zUMIs aligns reads using <a href="https://alexdobin.github.io/STAR/">STAR</a>.
+    With other pipelines, the tags can be added manually.
+  </p>
+
+  <h2>Step 2: Run ribbon</h2>
+  <pre><code># auto mode: the library protocol is recognized from the reads
 ribbon cells.bam -o ribbon.gtf -d -p 8
 
-# Smart-seq3: also give the genome
+# Smart-seq3: give the genome when available (see below)
 ribbon cells.bam -l sq3 -f genome.fa -o ribbon.gtf -d -p 8
 
 # Smart-seq3xpress
@@ -51,22 +57,25 @@ ribbon cells.bam -l sq3x -o ribbon.gtf -d -p 8
 # guided by a reference annotation
 ribbon cells.bam -G annotation.gtf -o ribbon.gtf -d -p 8</code></pre>
   <p>
-    <code>-o</code> is the output GTF, <code>-d</code> also writes one GTF per cell, and
-    <code>-p</code> is the number of threads. With <code>-G</code>, transcripts that match a
-    reference transcript are named after it.
+    <code>-o</code> is the combined output GTF, and <code>-d</code> writes one GTF per cell
+    in addition to the combined output GTF. <code>-p</code> is the number of threads. With <code>-G</code>, 
+    the reference annotation is used to guide transcript assembly for each cell, and 
+    transcripts that match a reference transcript use the reference name.
   </p>
   <p>
     By default ribbon recognizes the <a href="cli-library.html">library protocol</a> from
     the reads; you can also set it with <code>-l</code>: <code>none</code> (no UMIs, e.g.
     Smart-seq2), <code>sq3</code> (Smart-seq3) or <code>sq3x</code> (Smart-seq3xpress).
-    For Smart-seq3 data, also give the genome with <code>-f</code>: it improves accuracy.
-    Smart-seq3xpress does not need it, because its redesigned template-switching oligo
-    avoids the artifact the genome is used to catch.
+    For Smart-seq3 data, also give the reference genome with <code>-f</code>: it improves accuracy.
+    Smart-seq3 data is affected by TSO strand invasion, which limits the usefulness of UMIs;
+    ribbon uses the genome to detect and filter these artifacts. Smart-seq3xpress does not need it, 
+    because its redesigned template-switching oligo prevents TSO strand invasion.
   </p>
   <p>ribbon prints the library protocol it chose:</p>
   <pre><code>[ribbon] library protocol sq3x</code></pre>
 
-  <h2>3. Look at the output</h2>
+  <h2>Step 3: Downstream analysis</h2>
+  <p>ribbon outputs the following files:</p>
   <ul>
     <li><code>ribbon.gtf</code>: every transcript, with its coverage in each cell
       (<a href="output-gtf.html">Assembled GTF</a>).</li>
@@ -75,6 +84,15 @@ ribbon cells.bam -G annotation.gtf -o ribbon.gtf -d -p 8</code></pre>
     <li>With <code>-Q</code>, <code>quant/&lt;barcode&gt;.quant</code>: read counts per
       transcript and cell (<a href="output-quant.html">Quantification tables</a>).</li>
   </ul>
+  <p>These outputs can be used in many downstream analyses, including differential
+     gene expression, differential transcript usage and isoform switching, functional
+     enrichment analysis, co-expression network analysis, the characterization of
+     novel transcripts and alternative splicing events, and more!
+  </p>
+  <p>
+     Want to customize your analysis with ribbon? See the <a href="cli-input.html">Command-line interface</a> 
+     for all available options. 
+  </p>
   <div id="pager"></div>
 <footer>
   ribbon is free, open source software released under an
