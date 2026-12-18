@@ -102,10 +102,10 @@ namespace ribbon {
     // SmallVec keeps without a heap block)
     std::vector<SmallVec<int32_t, 2>> read_group;
 
-    // Junction coordinates seen as a guide-derived group boundary while
-    // assigning reads to groups; consulted (and cleared) when merging
-    // adjacent/overlapping groups afterward, so a boundary that coincides with
-    // a guide boundary is never merged across.
+    // The starts and ends of the accepted read junctions, recorded while
+    // assigning reads to groups, only when guides are given; consulted (and
+    // cleared) when merging adjacent groups afterward, so a group boundary at
+    // a junction site is never merged across.
     std::unordered_set<int32_t> junction_start_positions;
     std::unordered_set<int32_t> junction_end_positions;
 
@@ -161,9 +161,6 @@ namespace ribbon {
     char strand;
     int32_t read_link_id;
   };
-
-  int32_t predict_unstranded_pre_graphs(BundleData *bundle,
-                                        AssemblyState& state);
 
   void get_splice_graphs(BundleData *bundle, AssemblyState& state,
                          GraphTables& tables);

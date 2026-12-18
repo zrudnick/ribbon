@@ -892,9 +892,10 @@ namespace ribbon {
     }
   }
 
-  // Merges adjacent groups of each strand unless one side is a guide-derived
-  // boundary (state.junction_start_positions/junction_end_positions); the gap
-  // must be within min_bundle_distance or inside a guide exon.
+  // Merges adjacent groups of each strand unless one side is the start or end
+  // of an accepted read junction (state.junction_start_positions/
+  // junction_end_positions, recorded only when guides are given); the gap must
+  // be within min_bundle_distance or inside a guide exon.
   void merge_close_groups(BundleData *bundle, AssemblyState& state) {
     std::vector<GffObj *>& guides = bundle->guides;
 

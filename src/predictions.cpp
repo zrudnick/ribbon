@@ -393,17 +393,8 @@ namespace ribbon {
         // gene_no holds the number of cells the prediction is expressed in
         // until out.cpp renumbers it as the gene number.
         predictions[p]->gene_no = 1;
-        // A guide prediction has cell -1 and arrives with the cell_cov of the
-        // cells credited with it (see credit_guide_cell).
-        int32_t guide_cells = 0;
-        for (float guide_cell_coverage : predictions[p]->cell_cov) {
-          if (guide_cell_coverage) guide_cells++;
-        }
-        if (guide_cells) predictions[p]->gene_no = guide_cells;
-        // Predictions of the cell-agnostic fallback path (core.cpp) have cell
-        // -1: they have no per-cell coverage to record.
-        if (predictions[p]->cell >= 0)
-          predictions[p]->cell_cov[predictions[p]->cell] += predictions[p]->cov;
+        // Every prediction comes from one cell's extraction (cell >= 0).
+        predictions[p]->cell_cov[predictions[p]->cell] += predictions[p]->cov;
 
         // Merge the following predictions that have the same intron chain.
         int32_t m = p + 1;
@@ -439,18 +430,9 @@ namespace ribbon {
 
                 predictions[p]->add_untrimmed(predictions[m]->untrimmed_start,
                                               predictions[m]->untrimmed_end);
-                // See note above on predictions[n]->cell >= 0
-                // A guide prediction m (cell -1) carries its cells' cell_cov.
-                for (int32_t c = 0; c < count_of(predictions[m]->cell_cov); c++) {
-                  if (!predictions[m]->cell_cov[c]) continue;
-                  if (!predictions[p]->cell_cov[c]) predictions[p]->gene_no++;
-                  predictions[p]->cell_cov[c] += predictions[m]->cell_cov[c];
-                }
-                if (predictions[m]->cell >= 0) {
-                  if (!predictions[p]->cell_cov[predictions[m]->cell])
-                    predictions[p]->gene_no++;
-                  predictions[p]->cell_cov[predictions[m]->cell] += predictions[m]->cov;
-                }
+                if (!predictions[p]->cell_cov[predictions[m]->cell])
+                  predictions[p]->gene_no++;
+                predictions[p]->cell_cov[predictions[m]->cell] += predictions[m]->cov;
                 // The merged raw ratio: the mean of both, weighted by coverage
                 double merged_cov = predictions[p]->cov + predictions[m]->cov;
                 if (merged_cov > 0)
@@ -629,8 +611,9 @@ namespace ribbon {
                 }
               }
 
-              // A prediction inside a better covered one is dropped unless
-              // its ends stick out by max_contained_overhang or more
+              // A prediction contained in the other is dropped if its best
+              // single-cell coverage is lower than the other's, unless its
+              // ends stick out by max_contained_overhang or more
               if (abs(left_overhang) < (int32_t)max_contained_overhang
                   && abs(right_overhang) < (int32_t)max_contained_overhang) {
                 // 3 = n1 included in n2;
@@ -642,7 +625,7 @@ namespace ribbon {
 
                 //  4 = n2 included in n1
                 if (ovl_code == 4
-                    && coverage_order[i].max_cov < coverage_order[j].max_cov) {
+                    && coverage_order[j].max_cov < coverage_order[i].max_cov) {
                   predictions[n2]->flag = false;
                   continue;
                 }
@@ -660,18 +643,6 @@ namespace ribbon {
     for (auto& p : predictions) {
       float min_coverage = p->t_eq ? min_reference_coverage : min_read_coverage;
       if (p->flag && p->cov < min_coverage) p->flag = false;
-    }
-  }
-
-  // Drops the predictions that no cell is credited with: a transcript is only
-  // reported with the cells that have it.
-  void drop_predictions_without_cells(PredictionList& predictions) {
-    for (auto& p : predictions) {
-      if (!p->flag) continue;
-      bool has_cell = false;
-      for (float coverage : p->cell_cov)
-        if (coverage > 0) has_cell = true;
-      if (!has_cell) p->flag = false;
     }
   }
 
@@ -1554,9 +1525,6 @@ namespace ribbon {
 
     // A cell's own reads can contradict a transcript the pooled graph gave it.
     drop_cells_with_competing_junctions(bundle, cell_count);
-
-    // Every kept transcript has at least one cell.
-    drop_predictions_without_cells(predictions);
 
     // Filter overlapping predictions, from the most covered to the least.
     std::vector<CoverageRank> coverage_order = build_coverage_order(predictions);

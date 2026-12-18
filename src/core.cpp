@@ -29,100 +29,6 @@ extern bool dedup_pcr_copies;
 
 namespace ribbon {
 
-  // Adds a single-exon prediction for [start, end] that is not tied to a cell
-  // or a strand, with the coverage per bp of the bundle, if it is longer than
-  // min_transcript_len. Returns whether it was added.
-  bool add_single_exon_prediction(BundleData *bundle, int32_t gene_count,
-                                  uint32_t start, uint32_t end) {
-    int32_t len = end - start + 1;
-    if (len <= min_transcript_len) return false;
-
-    int32_t ref_start = bundle->start;
-    double cov = get_region_coverage('.', start - ref_start, end - ref_start,
-                                     bundle->bp_coverage) / len;
-    std::unique_ptr<CPrediction> p = std::make_unique<CPrediction>(
-        gene_count - 1, nullptr, -1, start, end, cov, '.', len);
-    p->exons.push_back(GSeg(start, end));
-    p->exon_cov.push_back((float)cov);
-    bundle->predictions.push_back(std::move(p));
-    return true;
-  }
-
-  // Predicts single-exon transcripts from the coverage alone in unknown-strand
-  // pre-graphs (state.pre_graph_list['.']): each segment is split at its trim
-  // points and every piece above min_transcript_len is a prediction. Returns
-  // the gene count.
-  int32_t predict_unstranded_pre_graphs(BundleData *bundle,
-                                        AssemblyState& state) {
-    int32_t ref_start = bundle->start;
-    BpCoverage& bp_coverage = bundle->bp_coverage;
-
-    int32_t gene_count = 0;
-
-    // These are neutral pre-graphs that do not overlap any signed reads
-    for (int32_t b = 0; b < count_of(state.pre_graph_list['.']); b++) {
-      PreGraphSegment *first_segment
-          = state.pre_graph_segment_list['.']
-                [state.pre_graph_list['.'][b]->start_node].get();
-      // && (count_of(guides) || adaptive || pre_graph_list[1][b]->len >=
-      // min_transcript_len)) { // there might be small transfrags that are
-      // worth showing, but here we are ignoring them
-      auto& neutral_pre_graph = state.pre_graph_list['.'][b];
-      bool has_coverage = neutral_pre_graph->cov;
-      bool has_few_multi_reads = has_coverage
-          && (neutral_pre_graph->multi / neutral_pre_graph->cov)
-                 <= max_multi_read_share;
-      if (has_coverage && has_few_multi_reads) {
-        // The pre-graph might contain multiple fragments of a transcript but
-        // since we
-        // don't know the complete structure -> print only the pieces that are
-        // well represented
-        PreGraphSegment *curr_pre_graph_segment = first_segment;
-        bool made_prediction = false;
-        while (curr_pre_graph_segment != NULL) {
-          // The first segment that makes no prediction yet counts as a gene
-          if (!made_prediction) { gene_count++; }
-
-          // Split the node at its trim points and predict a transcript
-          // for each piece that is long enough.
-          std::vector<CTrimPoint> trim_point;
-          // Sign should not matter as we are in a totally neutral zone
-          find_all_trim_points(ref_start, '-', curr_pre_graph_segment->start,
-                               curr_pre_graph_segment->end, bp_coverage,
-                                   trim_point);
-
-          uint32_t prediction_start = curr_pre_graph_segment->start;
-          uint32_t prediction_end = curr_pre_graph_segment->end;
-
-          for (int32_t i = 0; i < count_of(trim_point); i++) {
-            if (trim_point[i].pos) {
-              if (trim_point[i].start) {
-                if (add_single_exon_prediction(
-                        bundle, gene_count, prediction_start,
-                        trim_point[i].pos - coverage_window_len))
-                  made_prediction = true;
-                prediction_start = trim_point[i].pos;
-              } else {
-                if (add_single_exon_prediction(bundle, gene_count, prediction_start,
-                                               trim_point[i].pos))
-                  made_prediction = true;
-                prediction_start = trim_point[i].pos + coverage_window_len;
-              }
-            }
-          }
-
-          // The last piece, after the final trim point.
-          if (add_single_exon_prediction(bundle, gene_count, prediction_start,
-                                         prediction_end))
-            made_prediction = true;
-          curr_pre_graph_segment = curr_pre_graph_segment->next_node;
-        }
-      }
-    }
-
-    return gene_count;
-  }
-
   // A pre-graph gets a splice graph if it has coverage and is long enough with
   // few enough multi-hit reads (with or without guides).
   static bool is_pre_graph_worth_processing(const PreGraph& pre_graph) {
@@ -434,8 +340,9 @@ namespace ribbon {
     merge_close_groups(bundle, state);
     form_pre_graphs_from_groups(state);
 
-    // Predict the unknown-strand pre-graphs from their coverage.
-    int32_t gene_count = predict_unstranded_pre_graphs(bundle, state);
+    // Only the stranded pre-graphs are assembled: an unknown-strand pre-graph
+    // has no splice graph and makes no transcript.
+    int32_t gene_count = 0;
 
     // For the stranded pre-graphs: build a splice graph for each, put the reads
     // into the transfrags of the graphs, and extract the transcripts.

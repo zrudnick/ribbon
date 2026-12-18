@@ -20,9 +20,6 @@ extern bool rf_strand;
 extern int32_t min_transcript_len;
 // Anchor length for junction to be considered well supported
 extern uint32_t junction_support;
-// --junction-redirect-window: how far (bp) from a poorly supported junction
-// to look for a better supported one to replace it
-extern uint32_t junction_redirect_window;
 // --max-contained-overhang: a prediction inside a better covered one whose
 // ends stick out by less than this (bp) is dropped
 extern uint32_t max_contained_overhang;
@@ -218,10 +215,6 @@ namespace ribbon {
                    "skip a bundle when more than this share of its coverage "
                    "comes from multi-hit reads (NH > 1), from 0 to 1; 1 "
                    "keeps every bundle (default: 0.9)")
-        ->group("Assembly");
-    app.add_option("-w,--junction-redirect-window", junction_redirect_window,
-                   "a poorly supported junction is replaced by a better "
-                   "supported one within this many bp (default: 25)")
         ->group("Assembly");
     app.add_option("-O,--max-contained-overhang", max_contained_overhang,
                    "a transcript inside a better covered one is dropped if "

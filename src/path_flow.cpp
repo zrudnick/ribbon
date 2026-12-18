@@ -293,8 +293,8 @@ namespace ribbon {
   }
 
   // Turns path (source to sink) into a prediction in predictions: exons are the
-  // runs of adjacent nodes, with the flow's coverage. Merges copies from
-  // other cells. Returns the coverage stored, or 0.
+  // runs of adjacent nodes, with the flow's coverage. Merges it into an equal
+  // prediction that the same cell stored from this graph. Returns the coverage stored, or 0.
   double store_transcript(const FlowContext& context,
                           int32_t prev_prediction_count,
                           PredictionList& predictions,
@@ -402,12 +402,12 @@ namespace ribbon {
       if (is_first_transcript) { gene_count++; }
       double transcript_coverage = cov;
 
-      // We drop it if it equals a prediction that another cell already stored.
+      // We drop it if it equals a prediction that this cell already stored
+      // from this graph (the ones from prev_prediction_count on), and add its
+      // coverage to that one.
       bool keep_prediction = true;
 
-      // Check if prediction overlaps any previous predictions from same graph
-      if (prev_prediction_count
-          && count_of(predictions) > prev_prediction_count) {
+      if (count_of(predictions) > prev_prediction_count) {
         for (int32_t p = prev_prediction_count; p < count_of(predictions); p++) {
           // Check if this prediction is equal or included in a previous one
           double old_cov = predictions[p]->cov;

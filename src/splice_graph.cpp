@@ -269,8 +269,13 @@ namespace ribbon {
               next_node = nodes[scan_idx].get();
               dist += next_node->len();
             }
-            // Found link to sink; no need to keep pending_transfrags
-            if (!keep_transfrag) continue;
+            // Found link to sink; no need to keep pending_transfrags. The
+            // node then does not link to the sink, so it leaves the sink's
+            // parents too.
+            if (!keep_transfrag) {
+              erase_value(sink->parent, from_node);
+              continue;
+            }
           }
 
           node->child.push_back(sink->node_id);

@@ -87,9 +87,6 @@ int32_t min_transcript_len = 200;
 // Anchor length for junction to be considered well supported (a shorter
 // anchor might be worth trying)
 uint32_t junction_support = 10;
-// --junction-redirect-window: how far (bp) from a poorly supported junction
-// to look for a better supported one to replace it
-uint32_t junction_redirect_window = 25;
 // --max-contained-overhang: a prediction inside a better covered one whose
 // ends stick out by less than this (bp) is dropped
 uint32_t max_contained_overhang = 25;

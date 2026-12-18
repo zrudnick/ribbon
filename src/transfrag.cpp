@@ -150,87 +150,6 @@ namespace ribbon {
     return assigned;
   }
 
-  // Returns whether transfrag t is real (unambiguous). At each gap in its
-  // path_bits we follow the graph to the next node; if several children lead
-  // there, the transfrag branches and is not real.
-  bool resolve_transfrag_paths(int32_t t, SpliceGraph& graph) {
-    // Index of the current node (the one we are looking at) in transfrag
-    int32_t i = 0;
-    // Index of last node in transfrag
-    int32_t last_idx = count_of(graph.transfrag[t]->nodes) - 1;
-    // start at first node in transfrag
-    int32_t node_id = graph.transfrag[t]->nodes[i];
-    double total_coverage = 0;
-    while (i < last_idx) {
-      // If next node in transfrag is adjacent -> there is only one way to
-      // continue on transfrag path
-      if (node_id + 1 == graph.transfrag[t]->nodes[i + 1]) {
-        node_id = graph.transfrag[t]->nodes[i + 1];
-        i++;
-      } else { // there might be multiple ways to reach next node from node
-        // If there is an edge between node and next_node in transfrag -> we
-        // don't have discontinuity there
-        if (graph.path_bit_layout.has_edge_bit(graph.transfrag[t]->path_bits,
-            node_id,
-                                graph.transfrag[t]->nodes[i + 1])) {
-          node_id = graph.transfrag[t]->nodes[i + 1];
-          i++;
-        // Found a potential discontinuity in transfrag path_bits --> try to see
-        // if there are different branches going on from here
-        } else {
-          CGraphnode *node = graph.nodes[node_id].get();
-          int32_t next_node_id = graph.transfrag[t]->nodes[i + 1];
-          // Total number of transfrags in node
-          int32_t node_transfrag_count = count_of(node->transfrag_ids);
-          // Children of node through which next_node can be reached
-          std::vector<int32_t> branch_children;
-          // Total abundance of transfrags going from node to children of node
-          total_coverage = 0;
-
-          // We check if there are different paths to reach next_node from node
-          for (int32_t j = 0; j < count_of(node->child); j++) {
-            // If child of node is after next_node -> we don't care
-            if (node->child[j] > next_node_id) break;
-            // We found a node on the path to next_node
-            if (node->child[j] == next_node_id
-                || graph.nodes[node->child[j]]
-                       ->child_reachable_bits[next_node_id]) {
-              float branch_abundance = 0;
-              int32_t *edge_pos = graph.path_bit_layout.find_edge_bit(node_id,
-                                                       node->child[j]);
-              if (edge_pos)
-                for (int32_t f = 0; f < node_transfrag_count; f++) {
-                  // This is a transfrag that goes through node and child;
-                  // ATTENTION: it might not reach next_node!! or be compatible
-                  // with next_node
-                  if (graph.transfrag[node->transfrag_ids[f]]
-                          ->path_bits[*edge_pos]) {
-                    branch_abundance
-                        += graph.transfrag[node->transfrag_ids[f]]->abundance;
-                    total_coverage
-                        += graph.transfrag[node->transfrag_ids[f]]->abundance;
-                  }
-                }
-              if (branch_abundance) branch_children.push_back(node->child[j]);
-            }
-          }
-          // There is no way to continue
-          if (!total_coverage || branch_children.empty()) return true;
-          if (branch_children.size() == 1) { // only one way to go forward
-            node_id = branch_children[0];
-            if (node_id == next_node_id) i++;
-          // Break at first discontinue point in transfrag -> might be many
-          // other ways to continue but this functions doesn't care
-          } else break;
-        }
-      }
-    }
-    if (i == last_idx) return true;
-
-    // This implementation only assumes one break in transfrag
-    return false;
-  }
-
   // Extends the path of a guide's transfrag with the source before its first
   // node and the sink after its last node, setting the bits of both nodes and
   // both edges.
@@ -251,7 +170,8 @@ namespace ribbon {
 
   // Prepares the transfrags of one graph for find_transcripts: adds the guide
   // paths and the transfrags of uncovered edges, drops weak ones, sorts them by
-  // reach, registers them with their nodes and resolves the incomplete ones.
+  // reach, registers them with their nodes (a transfrag with a gap also with the nodes
+  // that may lie in the gap).
   void process_transfrags(SpliceGraph& graph,
                           std::vector<CGuide>& matched_guides,
                           BundleData *bundle) {
@@ -274,8 +194,6 @@ namespace ribbon {
       if (backbone) {
         backbone->guide = 1 + matched_guides[i].g;
 
-        backbone->long_start = graph.nodes[backbone->nodes[0]]->start;
-        backbone->long_end = graph.nodes[backbone->nodes.back()]->end;
         graph.transfrag.push_back(std::move(backbone));
       }
     }
@@ -313,9 +231,6 @@ namespace ribbon {
     // abundance; the transfrags with one node come last.
     sort_by(graph.transfrag, compare_transfrag_by_reach);
 
-    // Remembers incomplete transfrags (the ones that don't have edges between
-    // two consecutive nodes
-    std::vector<int32_t> incomplete_transfrags;
 
     // Register each transfrag with the nodes it passes through. We go in the
     // sorted order, which matters later; a transfrag with gaps is also
@@ -330,7 +245,6 @@ namespace ribbon {
       // then it is not added to a node; we might want to change this for the
       // computation of fpkm's
       if (transfrag_node_count > 1) {
-        bool incomplete = false;
 
         // For all nodes in transfrag
         for (int32_t n = 0; n < transfrag_node_count; n++) {
@@ -352,10 +266,10 @@ namespace ribbon {
                       graph.transfrag[transfrag_idx]->nodes[n]))
                 // This ensures that we still have compatibilities when going
                 // through a certain path: !!! THIS IS NEW COMPARED TO PERL
-                incomplete = assign_incomplete_transfrag_to_nodes(transfrag_idx,
+                assign_incomplete_transfrag_to_nodes(transfrag_idx,
                     graph.transfrag[transfrag_idx]->nodes[n - 1],
                     graph.transfrag[transfrag_idx]->nodes[n],
-                    graph.nodes) or incomplete;
+                    graph.nodes);
             }
           } else if (n) { // last but not first node
             // Add t1 to in of node
@@ -374,10 +288,10 @@ namespace ribbon {
                       graph.transfrag[transfrag_idx]->nodes[n]))
                 // This ensures that we still have compatibilities when going
                 // through a certain path: !!! THIS IS NEW COMPARED TO PERL
-                incomplete = assign_incomplete_transfrag_to_nodes(transfrag_idx,
+                assign_incomplete_transfrag_to_nodes(transfrag_idx,
                     graph.transfrag[transfrag_idx]->nodes[n - 1],
                     graph.transfrag[transfrag_idx]->nodes[n],
-                    graph.nodes) or incomplete;
+                    graph.nodes);
             }
           } else { // first node -> only add transfrag to out of node
             graph.nodes[graph.transfrag[transfrag_idx]->nodes[n]]
@@ -385,15 +299,8 @@ namespace ribbon {
           }
         }
 
-        if (incomplete) incomplete_transfrags.push_back(transfrag_idx);
-        else graph.transfrag[transfrag_idx]->real = true;
       }
     }
-
-    // Resolve the incomplete transfrags: those with a unique path are real.
-    for (int32_t t = 0; t < count_of(incomplete_transfrags); t++)
-      graph.transfrag[incomplete_transfrags[t]]->real
-          = resolve_transfrag_paths(incomplete_transfrags[t], graph);
 
     // Set the abundance of the transfrag from the source to a node whose only
     // parent is the source to the abundance of the node's other transfrags.
@@ -561,7 +468,7 @@ namespace ribbon {
   // transfrag, creating it if needed, and to the cell coverage of the nodes
   // it covers (and abundance x raw_scale to their raw coverage, see
   // weight_reads_by_molecule), and the bases it adds to placed_bases if
-  // given. Updates long_start and long_end; returns NULL for one node.
+  // given. Returns NULL for one node.
   CTransfrag *add_read_abundance_to_transfrag(SpliceGraph& graph,
                                               std::vector<int32_t>& nodes,
                                               BitVec& path_bits,
@@ -616,18 +523,6 @@ namespace ribbon {
     // Add the abundance to the transfrag, pooled and for this cell.
     tf->abundance += abundance;
     tf->cell_abundance[cell] += abundance;
-
-    // Extend long_start and long_end when the read ends inside the first or last
-    // node.
-    if (graph.nodes[nodes[0]]->start <= read_start)
-      // Value of long_start inside node; the other extensions could come from
-      // spliced nodes
-      if (!tf->long_start || read_start < tf->long_start)
-        tf->long_start = read_start;
-    if (graph.nodes[nodes.back()]->end >= read_end)
-      // Value of long_end inside node; the other extensions could come from
-      // spliced nodes
-      if (!tf->long_end || read_end > tf->long_end) tf->long_end = read_end;
 
     return (tf);
   }

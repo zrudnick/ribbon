@@ -559,7 +559,8 @@ namespace ribbon {
     int64_t reads = 0;            // mapped primary alignments looked at
     int64_t umi_reads = 0;        // of them, with a UMI (non-empty UB tag)
     int64_t molecules = 0;        // distinct UMI molecules (read 1 5' ends)
-    int64_t invasion_like = 0;    // of them, GGG in the 4 bases upstream
+    int64_t genome_molecules = 0; // of them, on chromosomes of the genome
+    int64_t invasion_like = 0;    // of those, GGG in the 4 bases upstream
     int64_t control_like = 0;     // GGG 21-24 bp upstream (local background)
   };
 
@@ -639,6 +640,7 @@ namespace ribbon {
         if (!seen.insert(key).second) continue;
         sample.molecules++;
         if (!chrom_in_genome) continue;
+        sample.genome_molecules++;
         // The 4 bases upstream on the strand, and the control 20 bp further
         int64_t up = strand == '+' ? five_prime - 4 : five_prime + 1;
         int64_t control = strand == '+' ? up - 20 : up + 20;
@@ -692,6 +694,9 @@ namespace ribbon {
     double umi_percent = sampled && sample.reads
         ? 100.0 * sample.umi_reads / sample.reads : -1;
 
+    // Set when auto cannot tell Smart-seq3 from Smart-seq3xpress although
+    // there is a genome: sq3 then runs without the invasion check
+    bool invasion_undecided = false;
     if (platform == "auto") {
       char buf[512];
       if (sample.umi_reads == 0) {
@@ -700,10 +705,11 @@ namespace ribbon {
                  "alignments", with_commas(sample.reads).c_str());
         reason = buf;
       } else {
-        double inv = sample.molecules
-            ? 100.0 * sample.invasion_like / sample.molecules : 0;
-        double ctl = sample.molecules
-            ? 100.0 * sample.control_like / sample.molecules : 0;
+        // Only the molecules on chromosomes of the genome were checked
+        double inv = sample.genome_molecules
+            ? 100.0 * sample.invasion_like / sample.genome_molecules : 0;
+        double ctl = sample.genome_molecules
+            ? 100.0 * sample.control_like / sample.genome_molecules : 0;
         snprintf(buf, sizeof buf, "UMI reads %.1f%% of %s sampled primary "
                  "alignments; %s UMI molecules",
                  umi_percent,
@@ -713,8 +719,9 @@ namespace ribbon {
         if (!genome) {
           platform = "sq3";
           reason += "; no --fasta";
-        } else if (sample.molecules < min_molecules) {
+        } else if (sample.genome_molecules < min_molecules) {
           platform = "sq3";
+          invasion_undecided = true;
           reason += "; too few molecules to look for TSO strand invasion: "
                     "sq3 rules without the invasion check";
         } else {
@@ -728,7 +735,8 @@ namespace ribbon {
 
     // The rules of the platform
     smartseq3 = platform == "sq3" || platform == "sq3x";
-    tso_invasion_check = platform == "sq3" && genome != NULL;
+    tso_invasion_check = platform == "sq3" && genome != NULL
+                         && !invasion_undecided;
     umi_start_piles_everywhere = platform == "sq3x" || tso_invasion_check;
     // Always printed, also with --quiet: the library protocol changes the
     // results

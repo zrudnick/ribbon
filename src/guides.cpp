@@ -363,7 +363,6 @@ namespace ribbon {
         if (guide_transfrag) { // the guide can be found among the graph nodes
 
           CGuide new_guide(guide_transfrag, g);
-          guide_transfrag->real = true;
           guide_transfrag->guide = 1;
           matched_guides.push_back(new_guide);
         }
@@ -384,8 +383,7 @@ namespace ribbon {
       while (longer_idx < g) {
         if (matched_guides[longer_idx].transfrag->path_bits.contains(
                 matched_guides[g].transfrag->path_bits)) {
-          // A guide contained in a longer one loses its real/guide status.
-          matched_guides[g].transfrag->real = false;
+          // A guide contained in a longer one loses its guide status.
           matched_guides[g].transfrag->guide = 0;
           break;
         }

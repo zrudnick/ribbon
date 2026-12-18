@@ -3,9 +3,6 @@
 
 // Anchor length for junction to be considered well supported
 extern uint32_t junction_support;
-// How far (bp) from a poorly supported junction to look for a better
-// supported one to replace it
-extern uint32_t junction_redirect_window;
 // Number of reads needed to support a particular junction
 extern int32_t min_junction_coverage;
 
@@ -207,10 +204,10 @@ namespace ribbon {
     auto is_reliable = [&](const CJunction *x) {
       return x->guide_match || x->nm < x->effective_n_reads();
     };
-    // An unreliable junction can still take over if it is close, better
-    // supported than the junction chosen so far and than junc.
-    auto is_better_alternative = [&](const CJunction *x, uint32_t distance) {
-      return side_support(x) > support && distance < junction_redirect_window
+    // An unreliable junction can still take over if it is better supported
+    // than the junction chosen so far and than junc.
+    auto is_better_alternative = [&](const CJunction *x) {
+      return side_support(x) > support
           && side_support(x) * tolerance > side_support(junc);
     };
 
@@ -239,7 +236,7 @@ namespace ribbon {
             reliable = true;
             break;
           }
-        } else if (is_better_alternative(other, pos(junc) - pos(other))) {
+        } else if (is_better_alternative(other)) {
           redirect_to(j);
         }
       }
@@ -268,7 +265,7 @@ namespace ribbon {
               break;
             }
           // Junction is not best within window
-          } else if (!reliable && is_better_alternative(other, (uint32_t)d)) {
+          } else if (!reliable && is_better_alternative(other)) {
             redirect_to(j);
           }
         }
@@ -294,6 +291,28 @@ namespace ribbon {
     }
   }
 
+  // Unstrands the weaker of two identical junctions on different strands
+  // (possibly misaligned): the one with both fewer reads and fewer good reads.
+  // The junctions are sorted by start, end and strand.
+  static void unstrand_weaker_twin_junctions(JunctionList& junction) {
+    for (int32_t i = 0; i < count_of(junction); i++) {
+      // Compare with the same junction further ahead
+      for (int32_t j = i + 1; j < count_of(junction)
+           && junction[j]->start == junction[i]->start
+           && junction[j]->end == junction[i]->end; j++) {
+        if (junction[i]->strand == '.') break;
+        if (junction[j]->strand == '.'
+            || junction[i]->strand == junction[j]->strand) continue;
+        if (junction[i]->n_reads > junction[j]->n_reads
+            && junction[i]->n_reads_good > junction[j]->n_reads_good)
+          junction[j]->strand = '.';
+        if (junction[i]->n_reads < junction[j]->n_reads
+            && junction[i]->n_reads_good < junction[j]->n_reads_good)
+          junction[i]->strand = '.';
+      }
+    }
+  }
+
   // Adds up the support of junctions that share a start or an end, sets the
   // splice-site consensus, and redirects each unreliable junction to a better
   // supported nearby one (recorded in its start_redirect or end_redirect).
@@ -304,6 +323,9 @@ namespace ribbon {
     BpCoverage& bp_coverage = bundle->bp_coverage;
 
     sort_by(state.end_sorted_junctions, compare_junction_by_end);
+
+    // Strands first, so that the sums below only count the kept strands
+    unstrand_weaker_twin_junctions(junction);
 
     // Walk the junctions in start order and, in parallel, in end order: when a
     // new start (end) begins, the previous run gets its summed left (right)
@@ -327,29 +349,9 @@ namespace ribbon {
         // the summed support.
         close_junction_run(junction, i, false, run_start, left_support);
 
-        // Unstrand the weaker of two identical junctions on different strands.
-        int32_t j = i + 1; // check if there is the same junction further ahead
-        if (junction[i]->strand != '.')
-          while (j < count_of(junction)
-                 && junction[j]->start == junction[i]->start
-                 && junction[j]->end == junction[i]->end) {
-            if (junction[j]->strand != '.'
-                && junction[i]->strand != junction[j]->strand) {
-              // Possible missaligned junction --> delete junction strand
-              if (junction[i]->n_reads > junction[j]->n_reads
-                  && junction[i]->n_reads_good
-                  > junction[j]->n_reads_good) junction[j]->strand = '.';
-              if (junction[i]->n_reads < junction[j]->n_reads
-                  && junction[i]->n_reads_good
-                  < junction[j]->n_reads_good) junction[i]->strand = '.';
-            }
-            j++;
-          }
-
         // Start the sums of the new run.
         left_support['-'] = 0;
         left_support['+'] = 0;
-        // We might have deleted the i junction above
         if (junction[i]->strand != '.')
           left_support[junction[i]->strand]
               = junction[i]->left_support;

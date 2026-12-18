@@ -957,30 +957,22 @@ namespace ribbon {
     BitVec path_bits;
     float abundance;
     std::vector<float> cell_abundance; // SCELL -> abundance in each single cell
-    bool real : 1;
     // True for the link to the source or sink that a guide's start or end made,
     // as opposed to one that the reads support.
     bool made_by_guide = false;
     int32_t guide;
-    // For long reads: min start of all longreads sharing transfrag
-    uint32_t long_start;
-    // for long reads: max end of all longreads sharing transfrag
-    uint32_t long_end;
     // SCELL
     CTransfrag(int32_t _ncell, std::vector<int32_t>& _nodes, BitVec& bit,
-               float abund = 0, bool treal = false, int32_t t_guide = 0)
+               float abund = 0, int32_t t_guide = 0)
         : cell_count(_ncell), nodes(_nodes), path_bits(bit), abundance(abund),
-          real(treal), guide(t_guide), long_start(0),
-          long_end(0) {
+          guide(t_guide) {
       // SCELL : set all cell abundances to 0 initially
       cell_abundance.resize(_ncell, 0.0);
     }
     // SCELL
-    CTransfrag(int32_t _ncell = 0, float abund = 0, bool treal = false,
-               int32_t t_guide = 0)
+    CTransfrag(int32_t _ncell = 0, float abund = 0, int32_t t_guide = 0)
         : cell_count(_ncell), nodes(), path_bits(), abundance(abund),
-          cell_abundance(), real(treal), guide(t_guide),
-          long_start(0), long_end(0) {
+          cell_abundance(), guide(t_guide) {
       // SCELL : set all cell abundances to 0 initially
       cell_abundance.resize(cell_count, 0.0);
     }

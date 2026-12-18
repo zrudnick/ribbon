@@ -23,8 +23,6 @@ namespace ribbon {
                                             int32_t to_node,
                                             GraphNodeList& graph_nodes);
 
-  bool resolve_transfrag_paths(int32_t t, SpliceGraph& graph);
-
   void process_transfrags(SpliceGraph& graph,
                           std::vector<CGuide>& matched_guides,
                           BundleData *bundle);
