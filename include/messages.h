@@ -10,12 +10,12 @@
 
 extern quill::Logger *logger;
 
-// What ribbon tells the user on stderr (see messages.cpp): warnings and errors
+// What snowdrop tells the user on stderr (see messages.cpp): warnings and errors
 // through the logger, notes on skipped input counted and reported once at the
 // end, the end-of-run summary of the output, and number and time formatting
 // for the progress lines.
 
-namespace ribbon {
+namespace snowdrop {
   // Input that was skipped, counted while reading and reported once at the
   // end of the run (report_skipped_input) instead of once per read
   struct SkippedInput {
@@ -47,9 +47,9 @@ namespace ribbon {
       __attribute__((format(printf, 1, 2)));
   // Removes the temporary directory of the run and exits with code 1
   [[noreturn]] void exit_after_error();
-  // Prints a "[ribbon] ..." line (no time, not coloured); a continued line
+  // Prints a "[snowdrop] ..." line (no time, not coloured); a continued line
   // of the same block gets no tag and is indented to line up
-  void print_ribbon_line(bool continued, const char *format, ...)
+  void print_snowdrop_line(bool continued, const char *format, ...)
       __attribute__((format(printf, 2, 3)));
   void report_skipped_input();
   void report_output_summary();
@@ -57,22 +57,22 @@ namespace ribbon {
   std::string with_commas(int64_t n);
   std::string elapsed_text();
   void start_run_clock();
-} // namespace ribbon
+} // namespace snowdrop
 
 // Warnings and errors, printf-style. Macros, so that the log line names the
 // file and line of the call (the logger takes them from where LOG_* is).
 // A warning: the run goes on.
 #define log_warning(...) \
-  LOG_WARNING(logger, "warning: {}", ribbon::printf_text(__VA_ARGS__))
+  LOG_WARNING(logger, "warning: {}", snowdrop::printf_text(__VA_ARGS__))
 // An error the caller handles (it stops the run itself).
 #define log_error(...)                                                     \
   do {                                                                     \
-    LOG_ERROR(logger, "error: {}", ribbon::printf_text(__VA_ARGS__));     \
+    LOG_ERROR(logger, "error: {}", snowdrop::printf_text(__VA_ARGS__));     \
     logger->flush_log();                                                   \
   } while (0)
 // An error that ends the run at once (exit code 1).
 #define fatal_error(...)                                                   \
   do {                                                                     \
-    LOG_ERROR(logger, "error: {}", ribbon::printf_text(__VA_ARGS__));     \
-    ribbon::exit_after_error();                                            \
+    LOG_ERROR(logger, "error: {}", snowdrop::printf_text(__VA_ARGS__));     \
+    snowdrop::exit_after_error();                                            \
   } while (0)

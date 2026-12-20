@@ -8,7 +8,7 @@
 #include <type_traits>
 #include <vector>
 
-// General helpers used by many files. They do not depend on the ribbon types.
+// General helpers used by many files. They do not depend on the snowdrop types.
 
 // Number of elements of a container as an int. (size() is unsigned, so
 // `v.size() - 1` on an empty vector would wrap around.)
@@ -147,7 +147,7 @@ inline void sort_by(std::vector<T>& v,
   });
 }
 
-namespace ribbon {
+namespace snowdrop {
   int32_t find_root(const std::vector<int32_t>& parent, int32_t x);
 
   bool erase_value(std::vector<int32_t>& v, int32_t value);
@@ -155,4 +155,4 @@ namespace ribbon {
   void insert_sorted_unique(std::vector<int32_t>& v, int32_t value);
 
   bool is_mitochondrial(const std::string& sequence_name);
-} // namespace ribbon
+} // namespace snowdrop

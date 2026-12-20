@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include <string_view>
 
 // Turns BAM records into reads (CReadAln): strand from the tags, exons and
@@ -20,14 +20,14 @@ extern bool rf_strand;
 // Anchor length for junction to be considered well supported
 extern uint32_t junction_support;
 
-namespace ribbon {
+namespace snowdrop {
 
   // To prevent repeated reallocation for each parsed read
 
   // Result of checking a mismatch position against the exon boundaries.
   enum JunctionScanResult { JS_OK, JS_VIOLATION, JS_OUT_OF_SEGS };
 
-  // The tags ribbon uses, in one pass over the record's tags; the first copy
+  // The tags snowdrop uses, in one pass over the record's tags; the first copy
   // of each, as bam_aux_get would find it
   ReadTags read_tags(GSamRecord *brec) {
     ReadTags tags;
@@ -740,13 +740,13 @@ namespace ribbon {
     umi_start_piles_everywhere = platform == "sq3x" || tso_invasion_check;
     // Always printed, also with --quiet: the library protocol changes the
     // results
-    fprintf(stderr, "[ribbon] library protocol %s%s%s%s\n", platform.c_str(),
+    fprintf(stderr, "[snowdrop] library protocol %s%s%s%s\n", platform.c_str(),
             reason.empty() ? "" : " (", reason.c_str(),
             reason.empty() ? "" : ")");
     // Without a genome, auto cannot tell Smart-seq3 from Smart-seq3xpress,
     // so its note also names sq3x
     if (platform == "sq3" && !genome)
-      print_ribbon_line(true, "note: for Smart-seq3 data, giving the genome "
+      print_snowdrop_line(true, "note: for Smart-seq3 data, giving the genome "
                         "with --fasta improves accuracy%s", reason.empty()
                         ? "" : "; for Smart-seq3xpress data, use -l sq3x");
 
@@ -760,7 +760,7 @@ namespace ribbon {
     return true;
   }
 
-} // namespace ribbon
+} // namespace snowdrop
 
 //---- FileIO: merging the input files into one stream of records
 

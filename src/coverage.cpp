@@ -1,11 +1,11 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Per-base read coverage (bp_coverage) of a bundle: building it from
 // the reads, answering region queries, and finding the coverage-drop trim
 // points of the splice graph nodes.
 
-namespace ribbon {
+namespace snowdrop {
 
   // Records a coverage change of delta over [start,end) as +delta/-delta at the
   // interval's ends in the difference array bp_coverage[strand] (a prefix
@@ -538,4 +538,4 @@ namespace ribbon {
     return (graph_node);
   }
 
-} // namespace ribbon
+} // namespace snowdrop

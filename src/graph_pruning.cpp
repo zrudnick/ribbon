@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 extern int32_t allowed_nodes;
@@ -6,7 +6,7 @@ extern int32_t allowed_nodes;
 // Pruning of a splice graph that has too many nodes: removes the weakest
 // junctions, merges the nodes left singly linked and renumbers the graph.
 
-namespace ribbon {
+namespace snowdrop {
 
   struct CGJunc {
     int32_t left_node;
@@ -520,4 +520,4 @@ namespace ribbon {
     return (kept_node_count);
   }
 
-} // namespace ribbon
+} // namespace snowdrop

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bump ribbon's version, commit, tag v<version> and push; with --bioconda, also
+# Bump snowdrop's version, commit, tag v<version> and push; with --bioconda, also
 # update the bioconda recipe on a new branch of the bioconda-recipes fork and push it.
 set -euo pipefail
 
@@ -14,9 +14,9 @@ Usage:
   ./bump_and_publish.sh <version> [--bioconda] [--test] [--dry-run]
 
 Options:
-  --bioconda  After the tag is pushed, update recipes/ribbon/meta.yaml (version,
+  --bioconda  After the tag is pushed, update recipes/snowdrop/meta.yaml (version,
               sha256 of the new GitHub tarball, build number 0) on a new branch
-              bump-ribbon-<version> of the bioconda-recipes checkout, commit and push
+              bump-snowdrop-<version> of the bioconda-recipes checkout, commit and push
               it to your fork, and print the link to open the pull request.
               Checkout: ../bioconda-recipes, or set BIOCONDA_RECIPES=<path>.
   --test      Run tests/run_tests.sh quick before committing (needs ribbon_data).
@@ -74,10 +74,10 @@ cd "$SCRIPT_DIR"
 
 VERSION_FILE="include/options.h"
 TAG="v${VERSION}"
-TARBALL_URL="https://github.com/zrudnick/ribbon/archive/refs/tags/${TAG}.tar.gz"
+TARBALL_URL="https://github.com/zrudnick/snowdrop/archive/refs/tags/${TAG}.tar.gz"
 RECIPES_DIR="${BIOCONDA_RECIPES:-$SCRIPT_DIR/../bioconda-recipes}"
-RECIPE="recipes/ribbon/meta.yaml"
-BRANCH="bump-ribbon-${VERSION}"
+RECIPE="recipes/snowdrop/meta.yaml"
+BRANCH="bump-snowdrop-${VERSION}"
 
 # Subprojects the recipe downloads itself (htslib comes from Bioconda, the others
 # from conda-forge)
@@ -89,11 +89,11 @@ VENDORED_WRAPS="quill unordered_dense"
 
 CURRENT_VERSION="$(sed -n 's/^#define VERSION "\(.*\)"/\1/p' "$VERSION_FILE")"
 [[ -n "$CURRENT_VERSION" ]] || die "could not read the version from $VERSION_FILE"
-[[ "$CURRENT_VERSION" == "$VERSION" ]] && die "ribbon is already at version $VERSION"
+[[ "$CURRENT_VERSION" == "$VERSION" ]] && die "snowdrop is already at version $VERSION"
 
 git rev-parse "$TAG" >/dev/null 2>&1 && die "tag $TAG already exists"
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || \
-    die "ribbon has uncommitted changes; commit or stash them first"
+    die "snowdrop has uncommitted changes; commit or stash them first"
 git remote get-url origin >/dev/null 2>&1 || die "git remote 'origin' is not configured"
 
 # The bioconda checkout must be clean, have an upstream remote, and the recipe
@@ -109,7 +109,7 @@ if [[ "$BIOCONDA" == true ]]; then
     echo "Fetching bioconda upstream..."
     git -C "$RECIPES_DIR" fetch --quiet upstream
     git -C "$RECIPES_DIR" cat-file -e "upstream/master:$RECIPE" 2>/dev/null || \
-        die "$RECIPE is not in bioconda yet (is the first ribbon PR merged?)"
+        die "$RECIPE is not in bioconda yet (is the first snowdrop PR merged?)"
 
     # Each vendored wrap's source hash must be in the recipe; if a wrap changed,
     # the recipe's sources (and build.sh paths) need a hand update first
@@ -151,7 +151,7 @@ trap cleanup EXIT
 
 echo "Bumping $VERSION_FILE: $CURRENT_VERSION -> $VERSION"
 if [[ "$DRY_RUN" == true ]]; then
-    echo "Dry-run: would rewrite #define VERSION and rebuild build/ribbon"
+    echo "Dry-run: would rewrite #define VERSION and rebuild build/snowdrop"
 else
     sed -i "s/^#define VERSION \".*\"/#define VERSION \"${VERSION}\"/" "$VERSION_FILE"
     [[ "$(sed -n 's/^#define VERSION "\(.*\)"/\1/p' "$VERSION_FILE")" == "$VERSION" ]] \
@@ -160,8 +160,8 @@ else
     # Rebuild and make sure the binary reports the new version
     [[ -d build ]] || meson setup build --buildtype=release
     ninja -C build >/dev/null || die "build failed (run ninja -C build to see why)"
-    [[ "$(build/ribbon --version)" == "$VERSION" ]] || die "build/ribbon --version does not report $VERSION"
-    echo "build/ribbon --version: $VERSION"
+    [[ "$(build/snowdrop --version)" == "$VERSION" ]] || die "build/snowdrop --version does not report $VERSION"
+    echo "build/snowdrop --version: $VERSION"
 fi
 
 if [[ "$TEST" == true ]]; then
@@ -201,26 +201,26 @@ if [[ "$BIOCONDA" == true ]]; then
     fi
     echo "sha256: $SHA256"
 
-    # New branch from bioconda's master; ribbon's own sha256 is the first one
-    # after the zrudnick/ribbon url line
+    # New branch from bioconda's master; snowdrop's own sha256 is the first one
+    # after the zrudnick/snowdrop url line
     run git -C "$RECIPES_DIR" switch -c "$BRANCH" upstream/master
     if [[ "$DRY_RUN" == true ]]; then
-        echo "Dry-run: would set version $VERSION, ribbon sha256 and build number 0 in $RECIPE"
+        echo "Dry-run: would set version $VERSION, snowdrop sha256 and build number 0 in $RECIPE"
     else
         f="$RECIPES_DIR/$RECIPE"
         sed -i "s/^{% set version = \".*\" %}/{% set version = \"${VERSION}\" %}/" "$f"
         sed -i "s/^  number: .*/  number: 0/" "$f"
         sed -i "s/sha256sum v[0-9.]*\.tar\.gz/sha256sum ${TAG}.tar.gz/" "$f"
         awk -v sha="$SHA256" '
-            /zrudnick\/ribbon\/archive/ { in_ribbon = 1 }
-            in_ribbon && /^ *sha256:/ { sub(/sha256: .*/, "sha256: " sha); in_ribbon = 0 }
+            /zrudnick\/snowdrop\/archive/ { in_snowdrop = 1 }
+            in_snowdrop && /^ *sha256:/ { sub(/sha256: .*/, "sha256: " sha); in_snowdrop = 0 }
             { print }' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
         grep -q "set version = \"${VERSION}\"" "$f" || die "recipe version update failed"
         grep -q "sha256: ${SHA256}" "$f" || die "recipe sha256 update failed"
         git -C "$RECIPES_DIR" --no-pager diff
     fi
     run git -C "$RECIPES_DIR" add "$RECIPE"
-    run git -C "$RECIPES_DIR" commit -m "Update ribbon to ${VERSION}"
+    run git -C "$RECIPES_DIR" commit -m "Update snowdrop to ${VERSION}"
     run git -C "$RECIPES_DIR" push -u origin "$BRANCH"
 
     # Link to open the PR from the fork (owner taken from the origin url)

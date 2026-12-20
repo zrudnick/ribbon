@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Builds the splice graph of one pre-graph: nodes between junctions, the
 // source and sink links and the parent/child bit vectors.
 
-namespace ribbon {
+namespace snowdrop {
   // Builds the splice graph of one pre-graph on a strand. The pre-graph's
   // segments are walked left to right while two cursors move over the junction
   // starts and the junction ends; each stretch between junction events becomes
@@ -99,4 +99,4 @@ namespace ribbon {
                              GraphTables& tables,
                              char strand,
                              int32_t graph_idx);
-} // namespace ribbon
+} // namespace snowdrop

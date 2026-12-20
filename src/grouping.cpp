@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Anchor length for junction to be considered well supported
@@ -9,7 +9,7 @@ extern uint32_t min_bundle_distance;
 // Places reads into groups (same-strand runs of overlapping exon coverage)
 // and links the groups of read pairs.
 
-namespace ribbon {
+namespace snowdrop {
 
   // True if the first exon of the read is long enough or its first junction
   // has a strand.
@@ -937,4 +937,4 @@ namespace ribbon {
     }
   }
 
-} // namespace ribbon
+} // namespace snowdrop

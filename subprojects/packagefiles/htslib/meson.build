@@ -9,7 +9,7 @@ lib_dir = join_paths(install_dir, 'lib')
 
 # libdeflate decompresses BGZF blocks about twice as fast as zlib. htslib's
 # configure looks for it on its own and finds no installed headers here, so we
-# give it the paths of the copy ribbon links (installed, or the bundled one)
+# give it the paths of the copy snowdrop links (installed, or the bundled one)
 libdeflate_dep = dependency('libdeflate', fallback: ['libdeflate', 'libdeflate_dep'])
 libdeflate_inc = libdeflate_dep.get_variable(pkgconfig: 'includedir', internal: 'includedir')
 libdeflate_libdir = libdeflate_dep.get_variable(pkgconfig: 'libdir', internal: 'libdir')

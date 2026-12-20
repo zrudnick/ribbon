@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Which bit of a transfrag's path_bits stands for which node or edge of a
 // graph.
 
-namespace ribbon {
+namespace snowdrop {
   class PathBitLayout {
     int32_t node_count = 0;
     int32_t next_edge_bit = 0;
@@ -21,4 +21,4 @@ namespace ribbon {
     void set_edge_bit(BitVec& path_bits, int32_t from, int32_t to,
                       bool value = true);
   };
-} // namespace ribbon
+} // namespace snowdrop

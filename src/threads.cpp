@@ -2,7 +2,7 @@
 #include "GThreads.h"
 #endif
 
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "out.h"
 #include "predictions.h"
 #include "threads.h"
@@ -13,7 +13,7 @@
 #include "quill/LogMacros.h"
 #include "quill/Logger.h"
 
-extern bool RIBBON_DEBUG;
+extern bool SNOWDROP_DEBUG;
 extern quill::Logger *logger;
 extern int32_t gene_no;
 extern double total_fragments;
@@ -49,7 +49,7 @@ extern GFastMutex count_mutex;
 
 extern bool no_more_bundles;
 
-namespace ribbon {
+namespace snowdrop {
 
 #ifndef NOTHREADS
   // Waits for a free bundle slot and returns its index.
@@ -108,7 +108,7 @@ namespace ribbon {
   // for reuse.
   void process_bundle(BundleData *bundle) {
     // Log what we are about to process.
-    if (RIBBON_DEBUG) {
+    if (SNOWDROP_DEBUG) {
       LOG_INFO(logger,
                "bundle {}:{}-{} [{} alignments ({} distinct), {} junctions, "
                "{} guides] begins processing...",
@@ -280,4 +280,4 @@ namespace ribbon {
   }
 #endif // NOTHREADS
 
-} // namespace ribbon
+} // namespace snowdrop

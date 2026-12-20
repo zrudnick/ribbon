@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Weight of the per-cell abundance in the path-selection score
@@ -11,7 +11,7 @@ extern float min_borrowed_share;
 // Greedy extension of a seed node into a source-to-sink path, choosing at
 // each step the best supported neighbor.
 
-namespace ribbon {
+namespace snowdrop {
 
   // Returns whether a transfrag fits the path segment from first_node to
   // last_node: inside it the transfrag nodes and edges must be on the path
@@ -482,4 +482,4 @@ namespace ribbon {
     return extender.walk();
   }
 
-} // namespace ribbon
+} // namespace snowdrop

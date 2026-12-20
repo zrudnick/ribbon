@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Matches the reference (guide) transcripts against a bundle's splice graph.
@@ -9,10 +9,10 @@
 // the source and sink and backbone transfrags, and later label the
 // predictions that have their intron chain (predictions.cpp).
 
-namespace ribbon {
+namespace snowdrop {
 
   // 2-bit mask of the bundle status in a guide's user flags (the values are
-  // GuideBundleStatus, ribbon.h)
+  // GuideBundleStatus, snowdrop.h)
   static const byte tx_status_mask = 0x03;
 
   // Returns the 2-bit bundle-processing status stored in guide's user flags:
@@ -429,4 +429,4 @@ namespace ribbon {
     return false;
   }
 
-} // namespace ribbon
+} // namespace snowdrop

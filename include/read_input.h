@@ -1,12 +1,12 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Turns BAM records into reads (CReadAln): strand from the tags, exons and
 // junctions from the CIGAR, junction checks against the MD tag and pairing of
 // mates.
 
-namespace ribbon {
+namespace snowdrop {
   // The key a read waits under for its mate (see process_pairs): a 64-bit hash
   // of the read name, the start the pair is looked up by and the hit index.
   // Numbers instead of a "name-start.=hi" string: no string building per read.
@@ -39,4 +39,4 @@ namespace ribbon {
                        GReadAlnData& aln_data);
 
   bool choose_platform(const std::vector<std::string>& in_files);
-} // namespace ribbon
+} // namespace snowdrop

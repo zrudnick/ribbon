@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Reads at what distance should be considered part of separate bundles
@@ -7,7 +7,7 @@ extern uint32_t min_bundle_distance;
 // Joins read groups into pre-graphs (chains of PreGraphSegments), one per
 // stranded locus, that each become a splice graph.
 
-namespace ribbon {
+namespace snowdrop {
 
   // Starts a fresh pre-graph (and its first PreGraphSegment) from `group`, appends
   // it to `pre_graph_list`/`pre_graph_segments`, and returns the new pre-graph's
@@ -325,4 +325,4 @@ namespace ribbon {
     created_pre_graph_idx.clear();
   }
 
-} // namespace ribbon
+} // namespace snowdrop

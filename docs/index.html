@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ribbon — introduction</title>
+<title>snowdrop — introduction</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
@@ -12,10 +12,10 @@
 </head>
 <body>
 <div class="topbar">
-  <a class="brand" href="index.html">ribbon 🎀</a>
+  <a class="brand" href="index.html">snowdrop 🎀</a>
   <nav>
     <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
-    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+    <a href="https://github.com/zrudnick/snowdrop">GitHub</a>
   </nav>
 </div>
 
@@ -25,7 +25,7 @@
 </nav>
 
 <main>
-  <h1>ribbon</h1>
+  <h1>snowdrop</h1>
   <p class="subtitle">Transcriptome assembly and quantification for full-length scRNA-seq.</p>
 
   <div class="badge-row">
@@ -34,20 +34,20 @@
   </div>
 
   <p>
-    ribbon assembles transcripts from full-length scRNA-seq reads aligned to a
+    snowdrop assembles transcripts from full-length scRNA-seq reads aligned to a
     genome. It uses evidence from all cells to enable transcript assembly for individual cells,
     even when coverage is sparse, and uses UMI tags when available to improve assemblies
     and transcript expression estimation.
   </p>
   <p>
-    ribbon works de novo, or guided by a reference annotation. It takes barcoded genomic alignments
+    snowdrop works de novo, or guided by a reference annotation. It takes barcoded genomic alignments
     as input, and produces a GTF file containing every assembled transcript with per-cell coverage.
     Optionally, users can also request demultiplexed (per-cell) GTF files and quantification tables with 
     read counts per transcript and cell.
   </p>
 
   <h2>Libraries</h2>
-  <p>ribbon works with any genomic alignments tagged with cell barcodes, including the following
+  <p>snowdrop works with any genomic alignments tagged with cell barcodes, including the following
      library protocols. It detects the library protocol automatically, or you can set it yourself; see <a href="cli-library.html">Library</a>.</p>
   <ul>
     <li><strong>Smart-seq/Smart-seq2/Smart-seq4</strong>: no UMIs.</li>
@@ -57,12 +57,12 @@
 
   <h2>Getting help</h2>
   <p>
-    For issues or questions, please <a href="https://github.com/zrudnick/ribbon/issues">open an issue</a>
+    For issues or questions, please <a href="https://github.com/zrudnick/snowdrop/issues">open an issue</a>
     on GitHub, or reach out at <a href="mailto:zrudnic1@jh.edu">zrudnic1@jh.edu</a>.
   </p>
   <div id="pager"></div>
 <footer>
-  ribbon is free, open source software released under an
+  snowdrop is free, open source software released under an
   <a href="https://opensource.org/license/MIT">MIT License</a>.
 </footer>
 </main>

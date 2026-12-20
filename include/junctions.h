@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Junction support: counts the reads that support each junction, rescues or
 // redirects weak junctions and filters the ones that stay unsupported.
 
-namespace ribbon {
+namespace snowdrop {
   void compute_junction_support(BundleData *bundle);
 
   void propagate_junction_support(BundleData *bundle,
@@ -44,4 +44,4 @@ namespace ribbon {
                                   BpCoverage& bp_coverage);
 
   int32_t compare_junction_by_end(const void *p1, const void *p2);
-} // namespace ribbon
+} // namespace snowdrop

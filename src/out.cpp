@@ -6,7 +6,7 @@
 #include <memory>
 #include <set>
 #include <string>
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Writes the predictions of a finished bundle (print_results) and completes
@@ -36,7 +36,7 @@ extern double total_fragment_bases;
 extern std::map<std::string, double> placed_fragments_by_cell;
 extern std::map<std::string, double> fragment_bases_by_cell;
 
-namespace ribbon {
+namespace snowdrop {
 
   // A predicted gene: the union of the exons of its transcripts.
   struct CGene : public GSeg {
@@ -482,7 +482,7 @@ namespace ribbon {
     fprintf(f_out, "1 %d %d 0 %.6f\n", count_of(p.exons) + 1, p.tlen, p.cov);
 
     fprintf(f_out,
-            "%s\tribbon\ttranscript\t%d\t%d\t1000\t%c\t.\t"
+            "%s\tsnowdrop\ttranscript\t%d\t%d\t1000\t%c\t.\t"
             "gene_id \"%s\"; transcript_id \"%s\"; ",
             ref_name.c_str(), p.start, p.end, p.strand, gene_id.c_str(),
             transcript_id.c_str());
@@ -535,7 +535,7 @@ namespace ribbon {
     fprintf(f_out, "\n");
     for (int32_t j = 0; j < count_of(p.exons); j++) {
       fprintf(f_out,
-              "%s\tribbon\texon\t%d\t%d\t1000\t%c\t.\t"
+              "%s\tsnowdrop\texon\t%d\t%d\t1000\t%c\t.\t"
               "gene_id \"%s\"; transcript_id \"%s\"; exon_number \"%d\"; ",
               ref_name.c_str(), p.exons[j].start, p.exons[j].end, p.strand,
               gene_id.c_str(), transcript_id.c_str(), j + 1);
@@ -683,5 +683,5 @@ namespace ribbon {
     return (gene_count);
   }
 
-} // namespace ribbon
+} // namespace snowdrop
 

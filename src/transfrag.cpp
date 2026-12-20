@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Turns the reads of a bundle into "transfrags" (read-supported paths through
@@ -12,7 +12,7 @@
 // graph with a given path of nodes and edges. assign_fragment_to_transfrags
 // adds each read or fragment, then process_transfrags cleans up the set.
 
-namespace ribbon {
+namespace snowdrop {
 
   // Key of a path in a TransfragIndex: its nodes in order, each node id doubled
   // and plus 1 if a graph edge (not a gap) leads to it from the previous node.
@@ -915,4 +915,4 @@ namespace ribbon {
     return index;
   }
 
-} // namespace ribbon
+} // namespace snowdrop

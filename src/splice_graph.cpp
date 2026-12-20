@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Anchor length for junction to be considered well supported
@@ -10,7 +10,7 @@ extern int32_t allowed_nodes;
 // source and sink links and the parent/child bit vectors. Guides add no nodes
 // here; their links to the source and sink come later (guides.cpp).
 
-namespace ribbon {
+namespace snowdrop {
 
   // Allocates a new CGraphnode(start,end,node_no) for the graph being built
   // and registers it in both the graph's nodes and in the segment's entry of
@@ -649,4 +649,4 @@ namespace ribbon {
     return builder.build();
   }
 
-} // namespace ribbon
+} // namespace snowdrop

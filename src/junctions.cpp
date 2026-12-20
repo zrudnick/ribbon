@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Anchor length for junction to be considered well supported
@@ -9,7 +9,7 @@ extern int32_t min_junction_coverage;
 // Junction support: counts the reads that support each junction, rescues or
 // redirects weak junctions and filters the ones that stay unsupported.
 
-namespace ribbon {
+namespace snowdrop {
 
   // Finishes the read statistics of one bundle before the graph is built: fills
   // bp_coverage from the reads (accumulate_read_coverage), turns it into the
@@ -517,4 +517,4 @@ namespace ribbon {
     return 0;
   }
 
-} // namespace ribbon
+} // namespace snowdrop

@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Places reads into groups (same-strand runs of overlapping exon coverage)
 // and links the groups of read pairs.
 
-namespace ribbon {
+namespace snowdrop {
   // Places a read (and its mate, if they form one fragment) into the group
   // chain of one strand. Each exon segment joins an overlapping group
   // (merging the groups it bridges) or starts a new CGroup. If the strand
@@ -63,4 +63,4 @@ namespace ribbon {
   void assign_reads_to_groups(BundleData *bundle, AssemblyState& state);
 
   void merge_close_groups(BundleData *bundle, AssemblyState& state);
-} // namespace ribbon
+} // namespace snowdrop

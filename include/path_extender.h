@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Greedy extension of a seed node into a source-to-sink path, choosing at
 // each step the best supported neighbor.
 
-namespace ribbon {
+namespace snowdrop {
   // Extends a path (ending at node i) one node at a time toward the source
   // (toward_source) or the sink, picking at each step the neighbor that the
   // compatible transfrags support best (cell abundance^alpha * pooled
@@ -97,4 +97,4 @@ namespace ribbon {
                    std::vector<int32_t>& path, BitVec& current_path_bits,
                    std::vector<float>& node_coverage, bool& path_empty,
                    bool& weak_borrow, BitVec& low_cov_flags);
-} // namespace ribbon
+} // namespace snowdrop

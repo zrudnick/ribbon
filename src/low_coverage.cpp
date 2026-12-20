@@ -1,9 +1,9 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Marks the nodes and edges of a graph whose coverage is too low to follow.
 
-namespace ribbon {
+namespace snowdrop {
 
   struct CPred {
     int32_t n;
@@ -262,4 +262,4 @@ namespace ribbon {
     }
   }
 
-} // namespace ribbon
+} // namespace snowdrop

@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 #include <map>
 #include <algorithm>
@@ -27,7 +27,7 @@ extern float min_read_coverage;
 // no flow: they only shape the graph (their source/sink links and backbone
 // transfrags) and later label the predictions (predictions.cpp).
 
-namespace ribbon {
+namespace snowdrop {
 
   // The node next to node in transfrag tf (step 1: toward the sink, -1: toward
   // the source) if tf has the edge between them, else -1.
@@ -773,4 +773,4 @@ namespace ribbon {
     return (gene_count);
   }
 
-} // namespace ribbon
+} // namespace snowdrop

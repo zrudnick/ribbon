@@ -1,4 +1,4 @@
-project('ribbon', 'cpp', default_options : ['cpp_std=c++17'])
+project('snowdrop', 'cpp', default_options : ['cpp_std=c++17'])
 
 cc = meson.get_compiler('cpp')
 
@@ -65,7 +65,7 @@ gclib_srcs = files(
   'gclib/GFaSeqGet.cpp', 'gclib/gff.cpp', 'gclib/GThreads.cpp'
 )
 
-main_srcs = files('src/ribbon.cpp', 'src/options.cpp', 'src/read_input.cpp',
+main_srcs = files('src/snowdrop.cpp', 'src/options.cpp', 'src/read_input.cpp',
   'src/core.cpp', 'src/path_bits.cpp',
   'src/coverage.cpp', 'src/junctions.cpp', 'src/grouping.cpp',
   'src/pre_graphs.cpp', 'src/graph_pruning.cpp', 'src/splice_graph.cpp',
@@ -105,7 +105,7 @@ if get_option('static_cpp')
   add_project_link_arguments(['-static-libstdc++', '-static-libgcc'], language: 'cpp')
 endif
 
-executable('ribbon', gclib_srcs + main_srcs + gclib_target,
+executable('snowdrop', gclib_srcs + main_srcs + gclib_target,
   include_directories: inc_dirs,
   dependencies: [htslib_dep, quill_dep, gclib_dep, unordered_dense_dep] + libs,
 )

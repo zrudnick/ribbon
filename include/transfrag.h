@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Transfrag path index and transfrag simplification/stitching; see
 // transfrag.cpp.
 
-namespace ribbon {
+namespace snowdrop {
   std::vector<int32_t> make_path_key(PathBitLayout& layout,
                                      std::vector<int32_t>& nodes,
                                      BitVec& path_bits);
@@ -59,4 +59,4 @@ namespace ribbon {
                                      float fragment_share);
 
   TransfragIndex build_transfrag_index(SpliceGraph& graph);
-} // namespace ribbon
+} // namespace snowdrop

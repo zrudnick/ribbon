@@ -1,4 +1,4 @@
-wyhash (gclib/wyhash.h in ribbon, https://github.com/wangyi-fudan/wyhash)
+wyhash (gclib/wyhash.h in snowdrop, https://github.com/wangyi-fudan/wyhash)
 author: Wang Yi <godspeed_china@yeah.net>; released under The Unlicense:
 
 This is free and unencumbered software released into the public domain.

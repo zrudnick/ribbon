@@ -1,4 +1,4 @@
-TinyThread++ 1.0 (gclib/GThreads.h and gclib/GThreads.cpp in ribbon, adapted in gclib)
+TinyThread++ 1.0 (gclib/GThreads.h and gclib/GThreads.cpp in snowdrop, adapted in gclib)
 
 Copyright (c) 2010 Marcus Geelnard
 

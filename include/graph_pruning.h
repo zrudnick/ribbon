@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Pruning of a splice graph that has too many nodes: removes the weakest
 // junctions, merges the nodes left singly linked and renumbers the graph.
 
-namespace ribbon {
+namespace snowdrop {
   int32_t compare_graph_junction_by_coverage(const void *p1,
                                              const void *p2);
 
@@ -25,4 +25,4 @@ namespace ribbon {
                                     int32_t pre_graph_segment_count,
                                     JunctionList& junction, int32_t& edge_count,
                                     PendingTransfragList& pending_transfrags);
-} // namespace ribbon
+} // namespace snowdrop

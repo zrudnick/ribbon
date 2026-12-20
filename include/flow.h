@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Transcript extraction from the splice graph: greedy paths, each with a max
 // flow through its transfrags; see flow.cpp.
 
-namespace ribbon {
+namespace snowdrop {
   // What the transcript extraction functions of one graph and one cell share:
   // the graph (its nodes, transfrags and path bit layout) and the cell
   // whose transfrag abundances we use.
@@ -46,4 +46,4 @@ namespace ribbon {
   int32_t find_transcripts(const FlowContext& shared_context,
                            int32_t gene_count, BitVec& low_cov_flags);
 
-} // namespace ribbon
+} // namespace snowdrop

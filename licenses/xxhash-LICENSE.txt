@@ -1,4 +1,4 @@
-xxHash (gclib/xxhash.h in ribbon, https://github.com/Cyan4973/xxHash)
+xxHash (gclib/xxhash.h in snowdrop, https://github.com/Cyan4973/xxHash)
 
 xxHash - Extremely Fast Hash algorithm
 Header File

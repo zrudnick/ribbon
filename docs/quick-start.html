@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ribbon — quick start</title>
+<title>snowdrop — quick start</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
@@ -12,10 +12,10 @@
 </head>
 <body>
 <div class="topbar">
-  <a class="brand" href="index.html">ribbon 🎀</a>
+  <a class="brand" href="index.html">snowdrop 🎀</a>
   <nav>
     <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
-    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+    <a href="https://github.com/zrudnick/snowdrop">GitHub</a>
   </nav>
 </div>
 
@@ -32,9 +32,9 @@
 
   <h2>Step 1: Align reads to the genome</h2>
   <p>
-    ribbon consumes spliced genomic alignments of full-length scRNA-seq reads, in coordinate-sorted
+    snowdrop consumes spliced genomic alignments of full-length scRNA-seq reads, in coordinate-sorted
     BAM (or CRAM) files. The cell barcode for each read must be stored in the <code>BC</code> tag and,
-    when available, the UMI must be stored in the <code>UB</code> tag. ribbon accepts one or more BAM
+    when available, the UMI must be stored in the <code>UB</code> tag. snowdrop accepts one or more BAM
     files, so cells can be stored together or split across files.
   </p>
   <p> 
@@ -44,18 +44,18 @@
     With other pipelines, the tags can be added manually.
   </p>
 
-  <h2>Step 2: Run ribbon</h2>
+  <h2>Step 2: Run snowdrop</h2>
   <pre><code># auto mode: the library protocol is recognized from the reads
-ribbon cells.bam -o ribbon.gtf -d -p 8
+snowdrop cells.bam -o snowdrop.gtf -d -p 8
 
 # Smart-seq3: give the genome when available (see below)
-ribbon cells.bam -l sq3 -f genome.fa -o ribbon.gtf -d -p 8
+snowdrop cells.bam -l sq3 -f genome.fa -o snowdrop.gtf -d -p 8
 
 # Smart-seq3xpress
-ribbon cells.bam -l sq3x -o ribbon.gtf -d -p 8
+snowdrop cells.bam -l sq3x -o snowdrop.gtf -d -p 8
 
 # guided by a reference annotation
-ribbon cells.bam -G annotation.gtf -o ribbon.gtf -d -p 8</code></pre>
+snowdrop cells.bam -G annotation.gtf -o snowdrop.gtf -d -p 8</code></pre>
   <p>
     <code>-o</code> is the combined output GTF, and <code>-d</code> writes one GTF per cell
     in addition to the combined output GTF. <code>-p</code> is the number of threads. With <code>-G</code>, 
@@ -63,21 +63,21 @@ ribbon cells.bam -G annotation.gtf -o ribbon.gtf -d -p 8</code></pre>
     transcripts that match a reference transcript use the reference name.
   </p>
   <p>
-    By default ribbon recognizes the <a href="cli-library.html">library protocol</a> from
+    By default snowdrop recognizes the <a href="cli-library.html">library protocol</a> from
     the reads; you can also set it with <code>-l</code>: <code>none</code> (no UMIs, e.g.
     Smart-seq2), <code>sq3</code> (Smart-seq3) or <code>sq3x</code> (Smart-seq3xpress).
     For Smart-seq3 data, also give the reference genome with <code>-f</code>: it improves accuracy.
     Smart-seq3 data is affected by TSO strand invasion, which limits the usefulness of UMIs;
-    ribbon uses the genome to detect and filter these artifacts. Smart-seq3xpress does not need it, 
+    snowdrop uses the genome to detect and filter these artifacts. Smart-seq3xpress does not need it, 
     because its redesigned template-switching oligo prevents TSO strand invasion.
   </p>
-  <p>ribbon prints the library protocol it chose:</p>
-  <pre><code>[ribbon] library protocol sq3x</code></pre>
+  <p>snowdrop prints the library protocol it chose:</p>
+  <pre><code>[snowdrop] library protocol sq3x</code></pre>
 
   <h2>Step 3: Downstream analysis</h2>
-  <p>ribbon outputs the following files:</p>
+  <p>snowdrop outputs the following files:</p>
   <ul>
-    <li><code>ribbon.gtf</code>: every transcript, with its coverage in each cell
+    <li><code>snowdrop.gtf</code>: every transcript, with its coverage in each cell
       (<a href="output-gtf.html">Assembled GTF</a>).</li>
     <li><code>demultiplexed/&lt;barcode&gt;.gtf</code>: the transcripts of each cell
       (<a href="output-cells.html">Per-cell GTFs</a>).</li>
@@ -90,12 +90,12 @@ ribbon cells.bam -G annotation.gtf -o ribbon.gtf -d -p 8</code></pre>
      novel transcripts and alternative splicing events, and more!
   </p>
   <p>
-     Want to customize your analysis with ribbon? See the <a href="cli-input.html">Command-line interface</a> 
+     Want to customize your analysis with snowdrop? See the <a href="cli-input.html">Command-line interface</a> 
      for all available options. 
   </p>
   <div id="pager"></div>
 <footer>
-  ribbon is free, open source software released under an
+  snowdrop is free, open source software released under an
   <a href="https://opensource.org/license/MIT">MIT License</a>.
 </footer>
 </main>

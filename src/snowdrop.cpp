@@ -2,7 +2,7 @@
 // sorted BAM records into bundles with their guides and hands them to the
 // worker threads, and run drives everything. The command line is parsed in
 // options.cpp and the BAM records are turned into reads in read_input.cpp.
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "out.h"
 
 #include "CLI/CLI11.hpp"
@@ -110,10 +110,10 @@ int32_t allowed_nodes = 1000;
 int32_t min_junction_coverage = 1;
 
 float isoform_fraction = 0.01;
-std::string label("RBN");
+std::string label("SNW");
 
 bool QUIET = false;        // turn off progress logging, --quiet
-bool RIBBON_DEBUG = false; // log processing details (bundles, warnings)
+bool SNOWDROP_DEBUG = false; // log processing details (bundles, warnings)
 quill::Logger *logger = NULL;
 
 int32_t gene_no = 0; //-- global "gene" counter
@@ -182,7 +182,7 @@ GFastMutex count_mutex;
 
 bool no_more_bundles = false;
 
-namespace ribbon {
+namespace snowdrop {
 
   // Starts a bundle at the read at pos: skips the guides that end before it
   // and adds the guides that overlap the read, and transitively those that
@@ -292,14 +292,14 @@ namespace ribbon {
       small_chromosome_alignments += n;
       return;
     }
-    if (!QUIET || RIBBON_DEBUG)
+    if (!QUIET || SNOWDROP_DEBUG)
       LOG_INFO(logger, "  {}: {} alignments read ({})", name, with_commas(n),
                elapsed_text());
   }
 
   // The sequences under min_alignments_to_report, in one line.
   void report_small_chromosomes() {
-    if (small_chromosomes && (!QUIET || RIBBON_DEBUG))
+    if (small_chromosomes && (!QUIET || SNOWDROP_DEBUG))
       LOG_INFO(logger, "  {} other sequences: {} alignments read ({})",
                small_chromosomes, with_commas(small_chromosome_alignments),
                elapsed_text());
@@ -351,7 +351,7 @@ namespace ribbon {
         if (brec->isUnmapped()) continue;
         if (brec->start < 1 || brec->mapped_len < 10) {
           skipped_input.invalid_mappings++;
-          if (RIBBON_DEBUG)
+          if (SNOWDROP_DEBUG)
             LOG_WARNING(logger,
                         "invalid mapping found for read {} (position={}, "
                         "mapped length={})",
@@ -374,7 +374,7 @@ namespace ribbon {
             if (ref_id >= n_ref_guides || ref_guides[ref_id].rnas.Count() == 0) {
               if (!skip_gseq)
                 skipped_input.chromosomes_without_guides.push_back(ref_name);
-              if (RIBBON_DEBUG)
+              if (SNOWDROP_DEBUG)
                 LOG_WARNING(logger,
                             "no reference transcripts found for genomic "
                             "sequence \"{}\"! (mismatched reference names?)",
@@ -589,16 +589,16 @@ namespace ribbon {
     // Time to the nanosecond, source file and line, message; with --debug
     // the full quill pattern (also the thread and log level)
     quill::PatternFormatterOptions pattern
-        = RIBBON_DEBUG ? quill::PatternFormatterOptions{}
+        = SNOWDROP_DEBUG ? quill::PatternFormatterOptions{}
                        : quill::PatternFormatterOptions{
                              "%(time) %(short_source_location:<20) %(message)",
                              "%H:%M:%S.%Qns"};
     logger = quill::Frontend::create_or_get_logger("root",
         std::move(console_sink), pattern);
 
-    // Announce ribbon and its version, beside the bow. On stderr: stdout
+    // Announce snowdrop and its version, beside the bow. On stderr: stdout
     // carries the GTF when no -o is given.
-    if (!QUIET || RIBBON_DEBUG) {
+    if (!QUIET || SNOWDROP_DEBUG) {
       static const char *bow[] = {
           "⠀⢠⣄⣀⡠⠀⠀⠀⠀⠀⣀⣄⡴⢈⡦⠀⠀⠀",
           "⠀⠘⠓⠿⠷⠿⡿⠖⢴⣮⡴⠚⠛⠉⠀⠀⠀⠀",
@@ -610,18 +610,18 @@ namespace ribbon {
       fprintf(stderr, "\n");
       if (can_draw_bow()) {
         for (int32_t i = 0; i < 7; i++) {
-          if (i == 3) fprintf(stderr, "%s   ribbon v%s\n", bow[i], VERSION);
+          if (i == 3) fprintf(stderr, "%s   snowdrop v%s\n", bow[i], VERSION);
           else fprintf(stderr, "%s\n", bow[i]);
         }
       } else {
-        fprintf(stderr, "ribbon v%s\n", VERSION);
+        fprintf(stderr, "snowdrop v%s\n", VERSION);
       }
       fprintf(stderr, "\n");
-      LOG_INFO(logger, "starting ribbon version {}", VERSION);
+      LOG_INFO(logger, "starting snowdrop version {}", VERSION);
       // The logger writes from its own thread: flush so the version comes
-      // before the plain [ribbon] lines
+      // before the plain [snowdrop] lines
       logger->flush_log();
-      fprintf(stderr, "[ribbon] command line: %s\n", cmd_line.c_str());
+      fprintf(stderr, "[snowdrop] command line: %s\n", cmd_line.c_str());
     }
 
     // Choose the platform rules, from a sample of the reads with --library auto.
@@ -638,7 +638,7 @@ namespace ribbon {
     // The guides of each chromosome (only if guided).
     std::vector<GRefData> ref_guides;
     if (guided) { // read guiding transcripts from input gff file
-      if (!QUIET || RIBBON_DEBUG) {
+      if (!QUIET || SNOWDROP_DEBUG) {
         LOG_INFO(logger, "loading reference annotation...");
       }
 
@@ -655,9 +655,9 @@ namespace ribbon {
       // loading only recognizable transcript features
       GffReader gff_reader(guide_file, true, true);
       gff_reader.setRefAlphaSorted(); // alphabetical sorting of RefSeq IDs
-      gff_reader.showWarnings(RIBBON_DEBUG);
+      gff_reader.showWarnings(SNOWDROP_DEBUG);
 
-      // No attributes (ribbon uses none), merge close exons
+      // No attributes (snowdrop uses none), merge close exons
       gff_reader.readAll(false, true, true);
 
       // The guides are in gff_reader.gflst, sorted by chromosome and start-end
@@ -686,7 +686,7 @@ namespace ribbon {
         // Sanity check: make sure there are no exonless "genes" or other
         if (skip_gseq) continue;
         if (guide->exons.Count() == 0) {
-          if (RIBBON_DEBUG)
+          if (SNOWDROP_DEBUG)
             LOG_WARNING(logger,
                         "exonless GFF {} feature with ID {} found, added "
                         "implicit exon {}-{}",
@@ -702,7 +702,7 @@ namespace ribbon {
         // Add transcripts already sorted by location
         g_ref_data.add(&gff_reader, guide);
       }
-      if (!QUIET || RIBBON_DEBUG) {
+      if (!QUIET || SNOWDROP_DEBUG) {
         LOG_INFO(logger, "loaded {} reference transcripts",
                  with_commas(gff_reader.gflst.Count()));
       }
@@ -726,7 +726,7 @@ namespace ribbon {
 #ifdef _GTHREADS_POSIX_
     size_t thread_stack_size = GThread::defaultStackSize();
     if (thread_stack_size < DEF_TSTACK_SIZE) def_stack_size = DEF_TSTACK_SIZE;
-    if (RIBBON_DEBUG) {
+    if (SNOWDROP_DEBUG) {
       if (thread_stack_size < def_stack_size) {
         LOG_INFO(logger, "default stack size for threads: {}, increased to {}",
                  thread_stack_size, def_stack_size);
@@ -755,7 +755,7 @@ namespace ribbon {
     }
     BundleData *bundle = &(bundles[n_threads]);
 
-    if (RIBBON_DEBUG) {
+    if (SNOWDROP_DEBUG) {
       LOG_INFO(logger, "threads started");
     }
 
@@ -767,7 +767,7 @@ namespace ribbon {
 #endif
 
     // Process all the alignments.
-    if (!QUIET || RIBBON_DEBUG) {
+    if (!QUIET || SNOWDROP_DEBUG) {
       LOG_INFO(logger, "processing input alignments, by chromosome");
     }
 
@@ -780,7 +780,7 @@ namespace ribbon {
     for (int32_t t = 0; t < n_threads; t++) {
       threads[t].join();
     }
-    if (RIBBON_DEBUG) {
+    if (SNOWDROP_DEBUG) {
       LOG_INFO(logger, "all threads finished");
     }
     threads.reset();
@@ -809,7 +809,7 @@ namespace ribbon {
     // Close the temporary results file and log the totals.
     fclose(f_out);
 
-    if (!QUIET || RIBBON_DEBUG) {
+    if (!QUIET || SNOWDROP_DEBUG) {
       // Closes the input section. Fragments are weighted (a multi-mapped one
       // counts 1 / NH at each place), so their total is not a whole number.
       char decimals[8];
@@ -833,7 +833,7 @@ namespace ribbon {
 
     fprintf(f_out, "# ");
     fprintf(f_out, "%s\n", cmd_line.c_str());
-    fprintf(f_out, "# ribbon version %s\n", VERSION);
+    fprintf(f_out, "# snowdrop version %s\n", VERSION);
 
     // Add FPKM and TPM to the transcripts and write them to the output.
     write_final_output();
@@ -859,8 +859,8 @@ namespace ribbon {
     return 0;
   }
 
-} // namespace ribbon
+} // namespace snowdrop
 
 int main(int32_t argc, char *argv[]) {
-  return ribbon::run(argc, argv);
+  return snowdrop::run(argc, argv);
 }

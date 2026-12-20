@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 #include <algorithm>
 #include <cfloat>
@@ -11,7 +11,7 @@ extern int32_t min_transcript_len;
 // flow through the cell's transfrags), depleting the transfrags that support
 // it, and storing the path as a transcript prediction.
 
-namespace ribbon {
+namespace snowdrop {
 
   // Subtracts amount from the cell abundance of transfrag t and floors it to 0
   // below epsilon, or when zero_if_pooled_depleted is set and the pooled
@@ -445,4 +445,4 @@ namespace ribbon {
     return (cov);
   }
 
-} // namespace ribbon
+} // namespace snowdrop

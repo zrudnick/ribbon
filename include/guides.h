@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Guide-transcript (reference annotation) matching against the splice graph;
 // see guides.cpp.
 
-namespace ribbon {
+namespace snowdrop {
   std::shared_ptr<CTransfrag> match_guide_to_graph(GffObj *guide,
                                                    SpliceGraph& graph,
                                                    int32_t cell_count);
@@ -28,4 +28,4 @@ namespace ribbon {
                                              uint32_t pre_graph_start,
                                              uint32_t pre_graph_end,
                                              int32_t& guide_cursor);
-} // namespace ribbon
+} // namespace snowdrop

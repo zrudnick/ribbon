@@ -1,9 +1,9 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "GThreads.h"
 
 // Which bit of a transfrag's path_bits stands for which node or edge of a graph.
 
-namespace ribbon {
+namespace snowdrop {
 
   // Maps an edge (from < to, node_count nodes with the source) to a unique
   // integer (triangular-matrix packing): the key into bit_of_edge.
@@ -52,4 +52,4 @@ namespace ribbon {
     if (edge_bit) path_bits[*edge_bit] = value;
   }
 
-} // namespace ribbon
+} // namespace snowdrop

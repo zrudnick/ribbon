@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "predictions.h"
 #include <map>
 #include <tuple>
@@ -27,7 +27,7 @@ extern bool dedup_pcr_copies;
 // holding the total (see get_region_coverage in coverage.cpp). state
 // (AssemblyState, graph.h) carries the groups and pre-graphs between the steps.
 
-namespace ribbon {
+namespace snowdrop {
 
   // A pre-graph gets a splice graph if it has coverage and is long enough with
   // few enough multi-hit reads (with or without guides).
@@ -367,4 +367,4 @@ namespace ribbon {
     }
   }
 
-} // namespace ribbon
+} // namespace snowdrop

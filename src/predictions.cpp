@@ -9,7 +9,7 @@
 #include <vector>
 #include <cmath>
 #include <cstdlib>
-#include "ribbon.h"
+#include "snowdrop.h"
 #include "coverage.h"
 
 // Decides which of the predictions of a finished bundle are kept: merges the
@@ -37,7 +37,7 @@ extern bool umi_start_piles_everywhere;  // platform rule (choose_platform in re
 extern bool require_junction_evidence;   // off with --keep-weak-junction-paths
 extern bool guided;                      // a guide GTF was given (-G)
 
-namespace ribbon {
+namespace snowdrop {
 
   // Minimum pooled coverage of a reference (guide) prediction; novel ones need
   // min_read_coverage (-c). Most weak reference predictions are right, so
@@ -1667,4 +1667,4 @@ namespace ribbon {
     }
   }
 
-} // namespace ribbon
+} // namespace snowdrop

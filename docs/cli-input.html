@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ribbon — input</title>
+<title>snowdrop — input</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
@@ -12,10 +12,10 @@
 </head>
 <body>
 <div class="topbar">
-  <a class="brand" href="index.html">ribbon 🎀</a>
+  <a class="brand" href="index.html">snowdrop 🎀</a>
   <nav>
     <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
-    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+    <a href="https://github.com/zrudnick/snowdrop">GitHub</a>
   </nav>
 </div>
 
@@ -28,7 +28,7 @@
   <h1>Input</h1>
   <p class="subtitle">The alignments, the genome and the reference annotation.</p>
 
-  <pre><code>ribbon &lt;in.bam&gt;... [options]</code></pre>
+  <pre><code>snowdrop &lt;in.bam&gt;... [options]</code></pre>
 
   <div class="option" id="in-bam">
     <h3><code>&lt;in.bam&gt;...</code></h3>
@@ -49,12 +49,12 @@
       The genome sequence (FASTA). Give it with Smart-seq3 data: it improves accuracy.
       Smart-seq3xpress does not need it, because its redesigned template-switching oligo
       avoids the artifact the genome is used to catch. With <code>--library auto</code>
-      it also lets ribbon tell Smart-seq3 from Smart-seq3xpress. It is also the reference
+      it also lets snowdrop tell Smart-seq3 from Smart-seq3xpress. It is also the reference
       for CRAM input.
     </p>
     <p>
-      ribbon reads the genome through its index (<code>.fai</code>), one region at a time,
-      so the genome adds almost no memory. Without an index, ribbon makes one next to the
+      snowdrop reads the genome through its index (<code>.fai</code>), one region at a time,
+      so the genome adds almost no memory. Without an index, snowdrop makes one next to the
       FASTA; if that folder is read-only, index the genome first with
       <code>samtools faidx</code>. A bgzip-compressed genome (<code>.fa.gz</code>) works too.
     </p>
@@ -63,7 +63,7 @@
   <div class="option" id="guide">
     <h3><code>-G, --guide &lt;file&gt;</code></h3>
     <p>
-      A reference annotation (GTF or GFF). ribbon still assembles de novo; an assembled
+      A reference annotation (GTF or GFF). snowdrop still assembles de novo; an assembled
       transcript with the same intron chain as a reference transcript is named after it
       (<code>reference_id</code> in the <a href="output-gtf.html">output</a>). The
       chromosome names must match those in the alignments.
@@ -95,7 +95,7 @@
   </div>
   <div id="pager"></div>
 <footer>
-  ribbon is free, open source software released under an
+  snowdrop is free, open source software released under an
   <a href="https://opensource.org/license/MIT">MIT License</a>.
 </footer>
 </main>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ribbon — installation</title>
+<title>snowdrop — installation</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Crimson+Pro:wght@600;700&display=swap" rel="stylesheet">
@@ -12,10 +12,10 @@
 </head>
 <body>
 <div class="topbar">
-  <a class="brand" href="index.html">ribbon 🎀</a>
+  <a class="brand" href="index.html">snowdrop 🎀</a>
   <nav>
     <button id="menu-button" aria-controls="sidebar" aria-expanded="false">Menu</button>
-    <a href="https://github.com/zrudnick/ribbon">GitHub</a>
+    <a href="https://github.com/zrudnick/snowdrop">GitHub</a>
   </nav>
 </div>
 
@@ -29,28 +29,28 @@
   <p class="subtitle">Install from Bioconda, or build from source.</p>
 
   <h2>Bioconda</h2>
-  <pre><code>conda create -n ribbon -c conda-forge -c bioconda ribbon
-conda activate ribbon</code></pre>
-  <p>or, to add ribbon to an existing environment:</p>
-  <pre><code>conda install -c conda-forge -c bioconda ribbon</code></pre>
+  <pre><code>conda create -n snowdrop -c conda-forge -c bioconda snowdrop
+conda activate snowdrop</code></pre>
+  <p>or, to add snowdrop to an existing environment:</p>
+  <pre><code>conda install -c conda-forge -c bioconda snowdrop</code></pre>
 
   <h2>From source</h2>
   <p>
-    ribbon uses the <code>meson</code> build system. System dependencies are required for
+    snowdrop uses the <code>meson</code> build system. System dependencies are required for
     <code>zlib</code>, <code>bz2</code>, and <code>lzma</code> (meson will try to build
     <code>zlib</code> and <code>bz2</code> via wrapdb if they aren't found on the system).
     You will also need a C++17 compiler, <code>meson</code> and <code>ninja</code>.
   </p>
-  <pre><code>git clone https://github.com/zrudnick/ribbon.git
-cd ribbon
+  <pre><code>git clone https://github.com/zrudnick/snowdrop.git
+cd snowdrop
 ./build.sh</code></pre>
   <p><code>./build.sh</code> runs the following commands, which may also be run by hand:</p>
   <pre><code>meson setup build --buildtype=release
 ninja -C build</code></pre>
-  <p>This produces the executable <code>build/ribbon</code>. Check it with <code>build/ribbon --version</code>.</p>
+  <p>This produces the executable <code>build/snowdrop</code>. Check it with <code>build/snowdrop --version</code>.</p>
   <div id="pager"></div>
 <footer>
-  ribbon is free, open source software released under an
+  snowdrop is free, open source software released under an
   <a href="https://opensource.org/license/MIT">MIT License</a>.
 </footer>
 </main>

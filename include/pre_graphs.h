@@ -1,11 +1,11 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Joins read groups into pre-graphs (chains of PreGraphSegments), one per
 // stranded locus, that each become a splice graph.
 
-namespace ribbon {
+namespace snowdrop {
   int32_t start_new_pre_graph(PreGraphList& pre_graph_list, CGroup *group,
                               PreGraphSegmentList& pre_graph_segments);
 
@@ -21,4 +21,4 @@ namespace ribbon {
   char next_group_by_start(PerStrand<CGroup *>& curr_group);
 
   void form_pre_graphs_from_groups(AssemblyState& state);
-} // namespace ribbon
+} // namespace snowdrop

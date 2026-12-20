@@ -1,12 +1,12 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // The flow along a path of the splice graph: how much a path carries (a max
 // flow through the cell's transfrags), depleting the transfrags that support
 // it, and storing the path as a transcript prediction.
 
-namespace ribbon {
+namespace snowdrop {
   bool deplete_transfrag_abundance(CTransfrag *t, int32_t cell, double amount,
                                    bool zero_if_pooled_depleted);
 
@@ -37,4 +37,4 @@ namespace ribbon {
                           int32_t& gene_count,
                           bool& is_first_transcript, bool& included,
                           BitVec& covered_path_bits);
-} // namespace ribbon
+} // namespace snowdrop

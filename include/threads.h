@@ -1,6 +1,6 @@
 #pragma once
 
-namespace ribbon {
+namespace snowdrop {
 #ifndef NOTHREADS
   int32_t wait_for_data();
 #endif
@@ -14,4 +14,4 @@ namespace ribbon {
 #ifndef NOTHREADS
   void worker_thread(GThreadData& td);
 #endif
-} // namespace ribbon
+} // namespace snowdrop

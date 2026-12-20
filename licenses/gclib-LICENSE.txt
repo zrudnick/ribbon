@@ -1,4 +1,4 @@
-gclib (gclib/ in ribbon, from https://github.com/gpertea/gclib) by Geo Pertea
+gclib (gclib/ in snowdrop, from https://github.com/gpertea/gclib) by Geo Pertea
 is distributed under the Artistic License 2.0:
 
                       The Artistic License 2.0

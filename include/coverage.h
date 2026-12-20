@@ -1,12 +1,12 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // Per-base read coverage (bp_coverage) of a bundle: building it from
 // the reads, answering region queries, and finding the coverage-drop trim
 // points of the splice graph nodes.
 
-namespace ribbon {
+namespace snowdrop {
   // Block size (bp) of the coverage index in bp_coverage (see
   // compute_region_coverage)
   const int32_t BSIZE = 10000;
@@ -35,4 +35,4 @@ namespace ribbon {
                                       int32_t& node_count,
                                       PreGraphSegment *pre_graph_segment,
                                       int32_t& edge_count);
-} // namespace ribbon
+} // namespace snowdrop

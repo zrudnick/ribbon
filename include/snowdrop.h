@@ -15,7 +15,7 @@
 #include "GSam.h"
 #include "gff.h"
 #include "time.h"
-#include "utils.h" // helpers that do not depend on ribbon types
+#include "utils.h" // helpers that do not depend on snowdrop types
 #include "messages.h" // warnings, errors and notes for the user
 #include <htslib/faidx.h>
 
@@ -128,7 +128,7 @@ class BitVec {
 inline BitVec operator&(BitVec a, const BitVec& b) { return a &= b; }
 inline BitVec operator|(BitVec a, const BitVec& b) { return a |= b; }
 
-namespace ribbon {
+namespace snowdrop {
   // Read count data for exon or intron of a reference transcript
   struct FeatureCounts {
     // Feature id (>0), +1 to the index in
@@ -599,7 +599,7 @@ namespace ribbon {
   // owns them.
   using ReadList = std::vector<std::unique_ptr<CReadAln>>;
 
-  // The BAM tags ribbon uses, read in one pass over a record (read_tags);
+  // The BAM tags snowdrop uses, read in one pass over a record (read_tags);
   // 0 or NULL when a tag is missing. The strings point into the record.
   struct ReadTags {
     int64_t nh = 0, hi = 0, nm = 0, nm_star = 0, yc = 0; // nm_star: STAR's nM
@@ -902,7 +902,7 @@ namespace ribbon {
       clear();
     }
   };
-} // namespace ribbon
+} // namespace snowdrop
 
 #define MAX_NODE 1000000
 
@@ -936,7 +936,7 @@ const float low_iso_frac = 0.02;
 // Maximum number of transfrag accepted so that the memory doesn't blow up
 const int32_t max_transfrag_number = 40000;
 
-namespace ribbon {
+namespace snowdrop {
   // A segment of a bundle (a genomic interval) with its coverage, linked to
   // the next segment of the same bundle.
   struct PreGraphSegment : public GSeg {
@@ -1078,7 +1078,7 @@ namespace ribbon {
 
   // Assembles the transcripts of one bundle (defined in core.cpp).
   void infer_transcripts(BundleData *bundle);
-} // namespace ribbon
+} // namespace snowdrop
 
 extern std::string cram_ref; // reference genome FASTA for CRAM input
 

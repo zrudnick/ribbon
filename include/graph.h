@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ribbon.h"
+#include "snowdrop.h"
 
 // The types the graph-building stages share (groups, pre-graphs, graph nodes
 // and tables); the stages are coverage.cpp, junctions.cpp, grouping.cpp,
@@ -11,7 +11,7 @@
 // and node_count-1 is the sink. Every BitVec path_bits has one bit per node
 // followed by one bit per edge; path_bit_layout gives the bit of each edge.
 
-namespace ribbon {
+namespace snowdrop {
   // For each pre-graph segment id of a strand: the graph nodes that cover it.
   using SegmentNodesList = std::vector<std::vector<CGraphinfo>>;
 
@@ -176,4 +176,4 @@ namespace ribbon {
                                           GraphTables& tables,
                                           int32_t gene_count);
 
-} // namespace ribbon
+} // namespace snowdrop

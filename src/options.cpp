@@ -1,4 +1,4 @@
-#include "ribbon.h"
+#include "snowdrop.h"
 
 #include "CLI/CLI11.hpp"
 #include "quill/LogMacros.h"
@@ -55,7 +55,7 @@ extern bool require_umi_starts;
 extern bool require_junction_evidence;
 extern std::string label;
 extern bool QUIET;
-extern bool RIBBON_DEBUG;
+extern bool SNOWDROP_DEBUG;
 extern quill::Logger *logger;
 // With --demultiplex: the directory where we write one GTF per cell (empty:
 // none), next to the output GTF
@@ -78,7 +78,7 @@ extern std::string tmp_fname;
 // Full command line, echoed in verbose log and output header
 extern std::string cmd_line;
 
-namespace ribbon {
+namespace snowdrop {
 
   // Formats the current time as MM_DD_HH:MM:SS, used to build a unique
   // temp output filename when writing to stdout (see process_options()).
@@ -97,9 +97,9 @@ namespace ribbon {
   void process_options(int32_t argc, char *argv[],
                        std::vector<std::string>& in_files) {
     // Create the command-line parser.
-    CLI::App app{"ribbon v" VERSION
+    CLI::App app{"snowdrop v" VERSION
                  ": assemble RNA-Seq alignments into potential transcripts",
-                 "ribbon"};
+                 "snowdrop"};
 
     // Values that we check or combine before storing them in the settings.
     std::string guide_path, out_path, label_str, fasta_path, exclude_str,
@@ -169,7 +169,7 @@ namespace ribbon {
                    "(default: stdout)")
         ->group("Output");
     app.add_option("-n,--name", label_str,
-                   "name prefix for output transcripts (default: RBN)")
+                   "name prefix for output transcripts (default: SNW)")
         ->group("Output");
     app.add_flag("-d,--demultiplex", demultiplex,
                  "also write one GTF per cell in the directory 'demultiplexed' "
@@ -268,7 +268,7 @@ namespace ribbon {
     app.add_flag("-q,--quiet", QUIET,
                  "print only the library protocol line, warnings and errors")
         ->group("Run");
-    app.add_flag("-D,--debug", RIBBON_DEBUG,
+    app.add_flag("-D,--debug", SNOWDROP_DEBUG,
                  "also log processing details (threads, per-read warnings, "
                  "source file and line of each message)")
         ->group("Run");
@@ -450,4 +450,4 @@ namespace ribbon {
     }
   }
 
-} // namespace ribbon
+} // namespace snowdrop

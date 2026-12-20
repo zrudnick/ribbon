@@ -9,7 +9,7 @@
 #include <fstream>
 #include <set>
 
-// What ribbon tells the user on stderr: warnings and errors go through the
+// What snowdrop tells the user on stderr: warnings and errors go through the
 // logger (one format and colour for all of them), and input that is skipped
 // read by read is counted and reported once at the end, with a summary of
 // what the output holds.
@@ -22,7 +22,7 @@ extern std::string demultiplexed_dir;
 extern std::string quant_dir;
 extern std::map<std::string, double> frag_len_by_cell;
 
-namespace ribbon {
+namespace snowdrop {
 
   SkippedInput skipped_input;
   OutputSummary output_summary;
@@ -55,14 +55,14 @@ namespace ribbon {
     std::exit(1);
   }
 
-  // One "[ribbon] ..." line on stderr, after the log lines queued before it.
+  // One "[snowdrop] ..." line on stderr, after the log lines queued before it.
   // With continued, the line belongs to the block above it: the tag is left
   // out and the text lines up under the first line's.
-  void print_ribbon_line(bool continued, const char *format, ...) {
+  void print_snowdrop_line(bool continued, const char *format, ...) {
     logger->flush_log();
     va_list args;
     va_start(args, format);
-    fprintf(stderr, continued ? "         " : "[ribbon] ");
+    fprintf(stderr, continued ? "         " : "[snowdrop] ");
     vfprintf(stderr, format, args);
     fprintf(stderr, "\n");
     va_end(args);
@@ -163,41 +163,41 @@ namespace ribbon {
   }
 
   // The end-of-run summary: what the output holds and where it is, for the
-  // work that comes after (not how ribbon got there).
+  // work that comes after (not how snowdrop got there).
   void report_output_summary() {
     if (QUIET) return;
     OutputSummary& o = output_summary;
     std::set<std::string> genes(o.gene_ids.begin(), o.gene_ids.end());
     std::string memory = peak_memory_text();
-    print_ribbon_line(false, "done in %s%s", elapsed_text().c_str(),
+    print_snowdrop_line(false, "done in %s%s", elapsed_text().c_str(),
                       memory.empty() ? ""
                                      : (" (peak memory " + memory + ")").c_str());
-    print_ribbon_line(false, "output: %s", out_fname == "stdout"
+    print_snowdrop_line(false, "output: %s", out_fname == "stdout"
                                         ? "standard output" : out_fname.c_str());
     if (!demultiplexed_dir.empty())
-      print_ribbon_line(true, "  per-cell GTFs: %s/ (%s files)",
+      print_snowdrop_line(true, "  per-cell GTFs: %s/ (%s files)",
                         demultiplexed_dir.c_str(),
                         with_commas(frag_len_by_cell.size()).c_str());
     if (!quant_dir.empty())
-      print_ribbon_line(true, "  read count tables: %s/ (%s cells + pooled.quant)",
+      print_snowdrop_line(true, "  read count tables: %s/ (%s cells + pooled.quant)",
                         quant_dir.c_str(),
                         with_commas(frag_len_by_cell.size()).c_str());
-    print_ribbon_line(false, "final report:");
-    print_ribbon_line(true, "  transcripts: %s in %s genes (%s multi-exon, %s "
+    print_snowdrop_line(false, "final report:");
+    print_snowdrop_line(true, "  transcripts: %s in %s genes (%s multi-exon, %s "
                       "single-exon)", with_commas(o.transcripts).c_str(),
                       with_commas(genes.size()).c_str(),
                       with_commas(o.transcripts - o.single_exon).c_str(),
                       with_commas(o.single_exon).c_str());
     if (guided)
-      print_ribbon_line(true, "  matching a -G transcript (reference_id): %s; "
+      print_snowdrop_line(true, "  matching a -G transcript (reference_id): %s; "
                         "novel: %s", with_commas(o.annotated).c_str(),
                         with_commas(o.transcripts - o.annotated).c_str());
     if (o.transcripts) {
-      print_ribbon_line(true, "  median length: %s bp",
+      print_snowdrop_line(true, "  median length: %s bp",
                         with_commas(median_of(o.lengths)).c_str());
       std::vector<int32_t>& per_transcript = o.cells_per_transcript;
       int32_t median_cells = median_of(per_transcript);
-      print_ribbon_line(true, "  cells per transcript: median %d, range %d-%d",
+      print_snowdrop_line(true, "  cells per transcript: median %d, range %d-%d",
                         median_cells, per_transcript.front(),
                         per_transcript.back());
     }
@@ -211,10 +211,10 @@ namespace ribbon {
       int64_t with_transcripts = std::count_if(
           per_cell.begin(), per_cell.end(), [](int64_t n) { return n > 0; });
       int64_t median_transcripts = median_of(per_cell);
-      print_ribbon_line(true, "  cells with transcripts: %s of %s",
+      print_snowdrop_line(true, "  cells with transcripts: %s of %s",
                         with_commas(with_transcripts).c_str(),
                         with_commas(per_cell.size()).c_str());
-      print_ribbon_line(true, "  transcripts per cell: median %s, range %s-%s",
+      print_snowdrop_line(true, "  transcripts per cell: median %s, range %s-%s",
                         with_commas(median_transcripts).c_str(),
                         with_commas(per_cell.front()).c_str(),
                         with_commas(per_cell.back()).c_str());
@@ -243,4 +243,4 @@ namespace ribbon {
                s.chromosomes_without_guides.size(), names);
     }
   }
-} // namespace ribbon
+} // namespace snowdrop

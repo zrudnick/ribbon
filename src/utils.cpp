@@ -7,7 +7,7 @@
 // --mito: the name of the mitochondrial chromosome, if not a usual one
 extern std::string mito_name;
 
-namespace ribbon {
+namespace snowdrop {
 
   // Returns the root of x in a union-find array (parent[x] == x for a root).
   int32_t find_root(const std::vector<int32_t>& parent, int32_t x) {
@@ -51,4 +51,4 @@ namespace ribbon {
       if (accession == refseq) return true;
     return false;
   }
-} // namespace ribbon
+} // namespace snowdrop
