@@ -35,6 +35,7 @@ extern bool smartseq3;                   // UMI mode: read 1 with a UMI starts a
 extern bool require_umi_starts;          // UMI-mode rule, off with --keep-paths-without-umi-starts
 extern bool umi_start_piles_everywhere;  // platform rule (choose_platform in read_input.cpp)
 extern bool require_junction_evidence;   // off with --keep-weak-junction-paths
+extern bool guided;                      // a guide GTF was given (-G)
 
 namespace ribbon {
 
@@ -1503,6 +1504,51 @@ namespace ribbon {
     }
   }
 
+  // Guided mode: drops the novel spliced predictions with an end exon that runs
+  // on past a splice site that reads use, into that site's intron (nuclear
+  // pre-mRNA or internal priming); the guides already give the real ends.
+  void drop_end_exons_past_splice_sites(BundleData *bundle) {
+    if (!guided) return;
+    PredictionList& predictions = bundle->predictions;
+
+    // THE JUNCTIONS OF THE READS, with their distinct reads (cell, start, end)
+    std::map<std::tuple<int32_t, int32_t, char>,
+             std::set<std::tuple<int32_t, int32_t, int32_t>>> junctions;
+    for (const auto& read : bundle->reads) {
+      if (!read->nh || count_of(read->segs) < 2) continue;
+      for (int32_t i = 0; i + 1 < count_of(read->segs); i++)
+        junctions[{(int32_t)read->segs[i].end, (int32_t)read->segs[i + 1].start,
+                   read->strand}].insert({read->bc, (int32_t)read->start,
+                                          (int32_t)read->end});
+    }
+    if (junctions.empty()) return;
+
+    // True if an exon runs at least 30 bp past a splice site used by 2 or more
+    // reads whose intron goes on past the exon's end (on_right: the right end)
+    auto runs_past_splice_site = [&](const GSeg& exon, bool on_right, char strand) {
+      for (const auto& [key, reads] : junctions) {
+        auto [left, right, j_strand] = key;
+        if ((j_strand != strand && j_strand != '.') || count_of(reads) < 2)
+          continue;
+        if (on_right ? left >= (int32_t)exon.start && left + 30 <= (int32_t)exon.end
+                         && right > (int32_t)exon.end
+                     : right <= (int32_t)exon.end && right - 30 >= (int32_t)exon.start
+                         && left < (int32_t)exon.start)
+          return true;
+      }
+      return false;
+    };
+
+    // BOTH END EXONS of each novel spliced prediction
+    for (auto& p : predictions) {
+      if (!p->flag || p->t_eq || count_of(p->exons) < 2) continue;
+      if (p->strand != '+' && p->strand != '-') continue;
+      if (runs_past_splice_site(p->exons.back(), true, p->strand)
+          || runs_past_splice_site(p->exons.front(), false, p->strand))
+        p->flag = false;
+    }
+  }
+
   // Decides which predictions of the bundle are kept: sorts them by position,
   // merges the copies found in different cells, and clears the flag of the
   // ones that are dropped. The flagged predictions remain sorted by position
@@ -1541,6 +1587,9 @@ namespace ribbon {
 
     // Novel spliced transcripts need distinct evidence for each junction.
     drop_paths_with_weak_junctions(bundle);
+
+    // In guided mode, novel end exons do not run on into an intron.
+    drop_end_exons_past_splice_sites(bundle);
 
     // The kept transcripts with a guide take its ends.
     snap_ends_to_guides(predictions);
