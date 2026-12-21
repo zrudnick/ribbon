@@ -19,7 +19,7 @@ Options:
               bump-snowdrop-<version> of the bioconda-recipes checkout, commit and push
               it to your fork, and print the link to open the pull request.
               Checkout: ../bioconda-recipes, or set BIOCONDA_RECIPES=<path>.
-  --test      Run tests/run_tests.sh quick before committing (needs ribbon_data).
+  --test      Run tests/run_tests.sh quick before committing (needs snowdrop_data).
   --dry-run   Show what would be done without changing files, committing, tagging,
               pushing or touching the bioconda checkout.
   -h, --help  Show this help message.

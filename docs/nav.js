@@ -1,6 +1,6 @@
 // Site navigation: the one place to add, rename, or reorder pages.
 // Each page has <nav id="sidebar"></nav> and <div id="pager"></div>; this file
-// fills them in. The current page's section starts open, the others closed.
+// fills them in, with every section open, and adds the last-modified date to the footer.
 const NAV = [
   {
     section: "Getting started",
@@ -39,7 +39,7 @@ const NAV = [
   if (sidebar) {
     for (const s of NAV) {
       const details = document.createElement("details");
-      details.open = s.pages.some(([href]) => href === here);
+      details.open = true;
       const summary = document.createElement("summary");
       summary.textContent = s.section;
       details.appendChild(summary);
@@ -76,6 +76,16 @@ const NAV = [
       a.textContent = flat[i + 1][1] + " →";
       pager.appendChild(a);
     }
+  }
+
+  // the page's last change, from the server's Last-Modified date
+  const footer = document.querySelector("footer");
+  const changed = new Date(document.lastModified);
+  if (footer && !isNaN(changed)) {
+    const span = document.createElement("span");
+    span.className = "modified";
+    span.textContent = "Last modified: " + changed.toISOString().slice(0, 10);
+    footer.prepend(span);
   }
 
   // small screens: the menu button shows and hides the sidebar
