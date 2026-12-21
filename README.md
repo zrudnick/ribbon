@@ -1,4 +1,4 @@
-# snowdrop🎀
+# snowdrop🌨️
 
 snowdrop assembles and quantifies transcripts from full-length scRNA-seq reads (Smart-seq3, Smart-seq3xpress, SmartSeq4, etc.) aligned to a genome. It uses evidence from all cells to enable transcript assembly for individual cells, even when coverage is sparse, and uses UMI tags when available to improve assemblies and transcript expression estimation. snowdrop works *de novo* or guided by a reference annotation.
 
